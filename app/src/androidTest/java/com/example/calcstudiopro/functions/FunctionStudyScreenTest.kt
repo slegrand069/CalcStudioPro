@@ -56,6 +56,22 @@ class FunctionStudyScreenTest {
         }
         composeRule.onNodeWithTag("functions-graph").assertIsDisplayed().assertIsEnabled()
         composeRule.onNodeWithTag("functions-table").assertIsDisplayed().assertIsEnabled()
+        composeRule.onNodeWithTag("functions-analysis").assertIsDisplayed().assertIsEnabled()
+    }
+
+    @Test fun analysisEntryInvokesTheSharedStudyNavigationCallback() {
+        var opened = false
+        composeRule.setContent {
+            CalcStudioProTheme {
+                FunctionStudyScreen(
+                    state = FunctionStudyUiState(study = FunctionStudy.newWorkingSession()),
+                    onBack = {}, onChooseColor = { _, _ -> }, onToggleVisibility = {},
+                    onOpenAnalysis = { opened = true }
+                )
+            }
+        }
+        composeRule.onNodeWithTag("functions-analysis").performClick()
+        composeRule.runOnIdle { assertEquals(true, opened) }
     }
 
     @Test fun listRendersTheValidatedExpressionInsteadOfItsDraft() {

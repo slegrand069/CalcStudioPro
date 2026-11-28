@@ -76,6 +76,7 @@ import com.example.calcstudiopro.functions.graph.ui.FunctionGraphRoute
 import com.example.calcstudiopro.functions.FunctionExpressionEditorRoute
 import com.example.calcstudiopro.functions.FunctionStudyManagementRoute
 import com.example.calcstudiopro.functions.table.ui.FunctionValueTableRoute
+import com.example.calcstudiopro.functions.analysis.ui.FunctionAnalysisRoute
 import com.example.calcstudiopro.functions.domain.FunctionSlotId
 import com.example.calcstudiopro.functions.persistence.FunctionStudyStore
 import com.example.calcstudiopro.statistics.graph.ui.GraphDemoScreen
@@ -212,7 +213,8 @@ class MainActivity : ComponentActivity() {
                                 onOpenStudies = { navController.navigate("functions/studies") },
                                 onOpenEditor = { slotId -> navController.navigate("functions/edit/${slotId.code}") },
                                 onOpenGraph = { navController.navigate("functions/graph") },
-                                onOpenTable = { navController.navigate("functions/table") }
+                                onOpenTable = { navController.navigate("functions/table") },
+                                onOpenAnalysis = { navController.navigate("functions/analysis") }
                             )
                         }
                         composable("functions/graph") {
@@ -232,6 +234,17 @@ class MainActivity : ComponentActivity() {
                                     onOpenGraph = { navController.navigate("functions/graph") }
                                 )
                             }
+                        }
+                        composable("functions/analysis") {
+                            val activeStudy = functionStudyViewModel.state.value.study
+                            val graphX = activeStudy?.let { functionGraphViewportMemory.get(it.id).x }
+                            FunctionAnalysisRoute(
+                                viewModel = functionStudyViewModel,
+                                initialGraphXMinimum = graphX?.minimum,
+                                initialGraphXMaximum = graphX?.maximum,
+                                onBack = { navController.popBackStack() },
+                                onOpenGraph = { navController.navigate("functions/graph") }
+                            )
                         }
                         composable("functions/studies") {
                             FunctionStudyManagementRoute(

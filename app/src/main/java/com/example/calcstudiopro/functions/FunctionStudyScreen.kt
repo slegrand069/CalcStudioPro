@@ -60,7 +60,8 @@ fun FunctionStudyRoute(
     onOpenStudies: () -> Unit = {},
     onOpenEditor: (FunctionSlotId) -> Unit = {},
     onOpenGraph: () -> Unit = {},
-    onOpenTable: () -> Unit = {}
+    onOpenTable: () -> Unit = {},
+    onOpenAnalysis: () -> Unit = {}
 ) {
     val state by viewModel.state.collectAsState()
     FunctionStudyScreen(
@@ -71,7 +72,8 @@ fun FunctionStudyRoute(
         onToggleVisibility = viewModel::toggleVisibility,
         onOpenEditor = onOpenEditor,
         onOpenGraph = onOpenGraph,
-        onOpenTable = onOpenTable
+        onOpenTable = onOpenTable,
+        onOpenAnalysis = onOpenAnalysis
     )
 }
 
@@ -84,7 +86,8 @@ fun FunctionStudyScreen(
     onToggleVisibility: (FunctionSlotId) -> Unit,
     onOpenEditor: (FunctionSlotId) -> Unit = {},
     onOpenGraph: () -> Unit = {},
-    onOpenTable: () -> Unit = {}
+    onOpenTable: () -> Unit = {},
+    onOpenAnalysis: () -> Unit = {}
 ) {
     Scaffold { padding ->
         Column(
@@ -163,22 +166,22 @@ fun FunctionStudyScreen(
                 Spacer(modifier = Modifier.weight(1f))
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedButton(
-                    onClick = onOpenGraph,
-                    enabled = study != null,
+                    onClick = onOpenGraph, enabled = study != null,
                     modifier = Modifier.weight(1f).height(48.dp).testTag("functions-graph"),
-                    contentPadding = PaddingValues(horizontal = 12.dp)
-                ) { Text("Graphe") }
+                    contentPadding = PaddingValues(horizontal = 4.dp)
+                ) { Text("Graphe", maxLines = 1, style = MaterialTheme.typography.labelMedium) }
                 OutlinedButton(
-                    onClick = onOpenTable,
-                    enabled = study != null,
+                    onClick = onOpenTable, enabled = study != null,
                     modifier = Modifier.weight(1f).height(48.dp).testTag("functions-table"),
-                    contentPadding = PaddingValues(horizontal = 12.dp)
-                ) { Text("Tableau") }
+                    contentPadding = PaddingValues(horizontal = 4.dp)
+                ) { Text("Tableau", maxLines = 1, style = MaterialTheme.typography.labelMedium) }
+                OutlinedButton(
+                    onClick = onOpenAnalysis, enabled = study != null,
+                    modifier = Modifier.weight(1f).height(48.dp).testTag("functions-analysis"),
+                    contentPadding = PaddingValues(horizontal = 4.dp)
+                ) { Text("Analyse", maxLines = 1, style = MaterialTheme.typography.labelMedium) }
             }
         }
     }
