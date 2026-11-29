@@ -198,6 +198,23 @@ class RootSearchEngine(
             else if (abs(candidate.residual) < abs(uncertainCandidates[existingIndex].residual)) uncertainCandidates[existingIndex] = candidate
         }
 
+        fun recordUncertainEndpoint(index: Int, neighborIndex: Int, probes: List<FunctionProbe?>, xs: List<Double>) {
+            val endpointValue = (probes.getOrNull(index)?.value as? SearchValue.Finite)?.value ?: return
+            val neighborValue = (probes.getOrNull(neighborIndex)?.value as? SearchValue.Finite)?.value ?: return
+            // Exact zeros are handled by the normal endpoint path. A sign-changing adjacent
+            // pair is handled by the normal bracket path. This is only a conservative screen
+            // for a small, same-sign endpoint residual; it is not an evaluation-error bound.
+            if (endpointValue == 0.0 || neighborValue == 0.0 || oppositeSigns(endpointValue, neighborValue)) return
+            val localScale = max(abs(endpointValue), abs(neighborValue))
+            if (!scaledResidualAcceptable(endpointValue, localScale)) return
+            val x = xs[index]
+            val enclosure = SearchInterval.create(min(x, xs[neighborIndex]), max(x, xs[neighborIndex])) ?: return
+            val reason = "Résidu d'extrémité proche de zéro à l'échelle locale; erreur d'évaluation non certifiée"
+            candidates++
+            recordUncertain(RootSolution(x, endpointValue, CandidateValidation.UNCERTAIN, RootDiscoveryMethod.ENDPOINT, enclosure))
+            unresolved += zone(enclosure, reason)
+        }
+
         if (interval.isPoint) {
             val p = probe(minimum)
             if (p == null) return result(interval, solutions, uncertainCandidates, unresolved, stop, NonIsolatedSolutions.NOT_SUSPECTED, evaluations, work, budget, candidates, explorationSamples, cancellation = cancellation,
@@ -292,6 +309,10 @@ class RootSearchEngine(
             (probes.last()!!.value as SearchValue.Finite).value == 0.0) {
             candidates++
             addSolution(RootSolution(maximum, 0.0, CandidateValidation.VALIDATED_NUMERICALLY, RootDiscoveryMethod.ENDPOINT))
+        }
+        if (probes.size >= 2) {
+            recordUncertainEndpoint(0, 1, probes, xs)
+            recordUncertainEndpoint(probes.lastIndex, probes.lastIndex - 1, probes, xs)
         }
 
         data class TangentCandidate(val left: Double, val right: Double, val x: Double, val value: Double, val localScale: Double, val score: Double)
