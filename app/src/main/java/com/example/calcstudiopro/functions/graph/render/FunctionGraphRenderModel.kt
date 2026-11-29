@@ -37,7 +37,11 @@ class FunctionGraphRenderModel(
 
     companion object {
         /** Joins by stable ID, never by result-list position. */
-        fun from(study: FunctionStudy, batch: FunctionGraphBatchResult?): FunctionGraphRenderModel {
+        fun from(
+            study: FunctionStudy,
+            batch: FunctionGraphBatchResult?,
+            visibleSlotIds: Set<FunctionSlotId>? = null
+        ): FunctionGraphRenderModel {
             val resultsById = batch?.results?.associateBy { it.id }.orEmpty()
             val curves = FunctionSlotId.ordered.map { id ->
                 val slot = study.slot(id)
@@ -46,7 +50,7 @@ class FunctionGraphRenderModel(
                 FunctionCurveRenderModel(
                     id = id,
                     color = slot.color,
-                    isVisible = slot.isVisible,
+                    isVisible = visibleSlotIds?.contains(id) ?: slot.isVisible,
                     segments = if (expressionIsEmpty) emptyList() else result?.segments.orEmpty(),
                     status = when {
                         expressionIsEmpty -> FunctionGraphStatus.Empty

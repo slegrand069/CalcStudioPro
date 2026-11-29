@@ -38,6 +38,32 @@ class FunctionGraphStudyAdapterTest {
         assertEquals("sin(", editedDraft.slot(FunctionSlotId.F1).draft)
     }
 
+    @Test fun analysisVisibilityOverrideFiltersRenderingWithoutChangingStudyVisibilityOrColors() {
+        var study = FunctionStudy.newWorkingSession()
+        study = (listOf(FunctionSlotId.F1 to "x", FunctionSlotId.F2 to "x^2", FunctionSlotId.F3 to "x+1")
+            .fold(study) { current, (id, expression) ->
+                val drafted = current.withDraft(id, expression)
+                (drafted.validateFunction(id, engine) as StudyValidationResult.Accepted).study
+            })
+            .withVisibility(FunctionSlotId.F1, false)
+            .withVisibility(FunctionSlotId.F2, true)
+            .withVisibility(FunctionSlotId.F3, true)
+            .withColor(FunctionSlotId.F1, FunctionColor.SUN_YELLOW)
+
+        val general = FunctionGraphStudyAdapter.content(study, 1)
+        val analysis = FunctionGraphStudyAdapter.content(study, 1, setOf(FunctionSlotId.F1))
+        val intersections = FunctionGraphStudyAdapter.content(study, 1, setOf(FunctionSlotId.F1, FunctionSlotId.F3))
+
+        assertEquals(listOf(false, true, true, true, true, true), general.snapshot.functions.map { it.isVisible })
+        assertEquals(setOf(FunctionSlotId.F1), analysis.snapshot.functions.filter { it.isVisible }.map { it.id }.toSet())
+        assertEquals(setOf(FunctionSlotId.F1, FunctionSlotId.F3), intersections.snapshot.functions.filter { it.isVisible }.map { it.id }.toSet())
+        assertFalse(study.slot(FunctionSlotId.F1).isVisible)
+        assertTrue(study.slot(FunctionSlotId.F2).isVisible)
+        assertEquals(FunctionColor.SUN_YELLOW, study.slot(FunctionSlotId.F1).color)
+        assertEquals(setOf(FunctionSlotId.F1), FunctionGraphStudyAdapter.renderModel(study, 1, null, setOf(FunctionSlotId.F1))
+            .curves.filter { it.isVisible }.map { it.id }.toSet())
+    }
+
     @Test fun trackerAdvancesOnlyForValidatedExpressionsParametersAndAngleMode() {
         val base = FunctionStudy.newWorkingSession().withDraft(FunctionSlotId.F1, "sin(x)+a")
         val first = (base.validateFunction(FunctionSlotId.F1, engine) as StudyValidationResult.Accepted).study

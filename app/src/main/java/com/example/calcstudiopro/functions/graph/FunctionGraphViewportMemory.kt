@@ -6,6 +6,7 @@ import com.example.calcstudiopro.domain.functions.ExpressionEvaluation
 import com.example.calcstudiopro.domain.functions.MathExpressionError
 import com.example.calcstudiopro.functions.domain.FunctionStudy
 import com.example.calcstudiopro.functions.domain.FunctionStudyId
+import com.example.calcstudiopro.functions.domain.FunctionSlotId
 import com.example.calcstudiopro.functions.graph.interaction.FunctionGraphCalculationCoordinator
 import com.example.calcstudiopro.functions.graph.interaction.FunctionGraphMarkerEvaluation
 import com.example.calcstudiopro.functions.graph.interaction.FunctionGraphPointEvaluationCoordinator
@@ -21,10 +22,12 @@ class FunctionGraphStudySession internal constructor(
     plotWidthPixels: Int,
     plotHeightPixels: Int,
     hitRadiusPixels: Double,
-    scope: kotlinx.coroutines.CoroutineScope
+    scope: kotlinx.coroutines.CoroutineScope,
+    initialVisibleSlotIds: Set<FunctionSlotId>? = null
 ) {
     private val tracker = FunctionGraphStudyContentTracker(study)
-    private val initial = tracker.update(study)
+    private var visibleSlotIds: Set<FunctionSlotId>? = initialVisibleSlotIds?.toSet()
+    private val initial = tracker.update(study, visibleSlotIds)
     val coordinator = FunctionGraphCalculationCoordinator(
         scope = scope,
         initialContent = initial.snapshot,
@@ -43,7 +46,13 @@ class FunctionGraphStudySession internal constructor(
         selection.applyEvaluation(request.requestId, request.slotId, request.x, request.contentRevision, evaluation)
     })
 
-    fun updateStudy(study: FunctionStudy): AdaptedFunctionGraphContent = tracker.update(study)
+    fun updateStudy(
+        study: FunctionStudy,
+        visibleSlotIds: Set<FunctionSlotId>? = this.visibleSlotIds
+    ): AdaptedFunctionGraphContent {
+        this.visibleSlotIds = visibleSlotIds?.toSet()
+        return tracker.update(study, this.visibleSlotIds)
+    }
     val contentRevision: Long get() = tracker.revision
 
     fun close() {
@@ -71,7 +80,8 @@ class FunctionGraphViewportMemory : ViewModel() {
         study: FunctionStudy,
         widthPixels: Int,
         heightPixels: Int,
-        hitRadiusPixels: Double
+        hitRadiusPixels: Double,
+        visibleSlotIds: Set<FunctionSlotId>? = null
     ): FunctionGraphStudySession {
         sessions[study.id]?.let { return it }
         val created = FunctionGraphStudySession(
@@ -80,7 +90,8 @@ class FunctionGraphViewportMemory : ViewModel() {
             plotWidthPixels = widthPixels,
             plotHeightPixels = heightPixels,
             hitRadiusPixels = hitRadiusPixels,
-            scope = viewModelScope
+            scope = viewModelScope,
+            initialVisibleSlotIds = visibleSlotIds
         )
         sessions[study.id] = created
         while (sessions.size > MAX_RETAINED_SESSIONS) {

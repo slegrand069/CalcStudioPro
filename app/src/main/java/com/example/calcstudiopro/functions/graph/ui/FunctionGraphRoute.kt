@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -47,6 +48,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -68,14 +70,29 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.calcstudiopro.domain.functions.FunctionAngleMode
 import com.example.calcstudiopro.functions.FunctionStudyViewModel
+import com.example.calcstudiopro.functions.analysis.ui.FunctionAnalysisViewModel
 import com.example.calcstudiopro.functions.domain.FunctionStudy
 import com.example.calcstudiopro.functions.graph.FunctionGraphStudyAdapter
 import com.example.calcstudiopro.functions.graph.FunctionGraphViewportMemory
+import com.example.calcstudiopro.functions.graph.FunctionGraphMode
+import com.example.calcstudiopro.functions.graph.FunctionGraphNavigationViewModel
+import com.example.calcstudiopro.functions.graph.FunctionGraphOverlayAvailability
+import com.example.calcstudiopro.functions.graph.FunctionGraphOverlayCategory
+import com.example.calcstudiopro.functions.graph.FunctionGraphOverlayState
+import com.example.calcstudiopro.functions.graph.render.FunctionGraphAnalysisPoint
+import com.example.calcstudiopro.functions.graph.render.FunctionGraphAnalysisOverlays
+import com.example.calcstudiopro.functions.graph.render.FunctionGraphOverlayScreenPoint
+import com.example.calcstudiopro.functions.graph.render.FunctionGraphAnalysisOverlayGeometryBuilder
+import com.example.calcstudiopro.functions.graph.render.FunctionGraphOverlayStyles
+import com.example.calcstudiopro.functions.graph.render.FunctionGraphOverlayHitTester
 import com.example.calcstudiopro.functions.graph.interaction.FunctionGraphCurveHitTester
 import com.example.calcstudiopro.functions.graph.interaction.FunctionGraphFitResult
 import com.example.calcstudiopro.functions.graph.interaction.FunctionGraphOrthonormalizeResult
@@ -105,16 +122,20 @@ import kotlin.math.roundToInt
 fun FunctionGraphRoute(
     studyViewModel: FunctionStudyViewModel,
     onBack: () -> Unit,
-    viewportMemory: FunctionGraphViewportMemory = viewModel()
+    viewportMemory: FunctionGraphViewportMemory = viewModel(),
+    analysisViewModel: FunctionAnalysisViewModel = viewModel(),
+    navigationViewModel: FunctionGraphNavigationViewModel = viewModel()
 ) {
     val state by studyViewModel.state.collectAsState()
+    val openContext by navigationViewModel.context.collectAsState()
+    val analysisState by analysisViewModel.state.collectAsState()
     val study = state.study
     if (study == null) {
         Scaffold(topBar = { TopAppBar(title = { Text("Graphe") }, navigationIcon = {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Retour") }
         }) }) { padding -> Text(state.loadError ?: "Aucune étude active", Modifier.padding(padding).padding(20.dp)) }
     } else {
-        FunctionGraphProductionScreen(study, studyViewModel, viewportMemory, onBack)
+        FunctionGraphProductionScreen(study, studyViewModel, analysisViewModel, navigationViewModel, openContext, analysisState, viewportMemory, onBack)
     }
 }
 
@@ -123,13 +144,29 @@ fun FunctionGraphRoute(
 private fun FunctionGraphProductionScreen(
     study: FunctionStudy,
     studyViewModel: FunctionStudyViewModel,
+    analysisViewModel: FunctionAnalysisViewModel,
+    navigationViewModel: FunctionGraphNavigationViewModel,
+    openContext: com.example.calcstudiopro.functions.graph.FunctionGraphOpenContext,
+    analysisState: com.example.calcstudiopro.functions.analysis.ui.FunctionAnalysisUiState,
     viewportMemory: FunctionGraphViewportMemory,
     onBack: () -> Unit
 ) {
+    val analysisCompatible = openContext.mode == FunctionGraphMode.ANALYSIS &&
+        openContext.studyId == study.id && analysisViewModel.isGraphContextCurrent(openContext, study)
+    val visibleSlotIds = when (openContext.mode) {
+        FunctionGraphMode.GENERAL -> null
+        FunctionGraphMode.ANALYSIS -> if (analysisCompatible) openContext.functionIds.toSet() else emptySet()
+    }
+    val overlayUiState by navigationViewModel.overlayState.collectAsState()
+    val enabledOverlays = if (analysisCompatible && overlayUiState.analysisReference == openContext.analysis) {
+        overlayUiState.enabled
+    } else emptySet()
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     var showParameterPanel by remember { mutableStateOf(false) }
     var showFunctionPanel by remember { mutableStateOf(false) }
+    var ambiguousOverlayPoints by remember(openContext.analysis) { mutableStateOf<List<FunctionGraphAnalysisPoint>>(emptyList()) }
+    var selectedOverlayPoint by remember(openContext.analysis) { mutableStateOf<FunctionGraphAnalysisPoint?>(null) }
     val actions = remember { ProductionGraphActions() }
     val context = LocalContext.current
     val activity = remember(context) { context.findGraphActivity() }
@@ -145,15 +182,17 @@ private fun FunctionGraphProductionScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Graphe", maxLines = 1) },
+                title = { Text(if (openContext.mode == FunctionGraphMode.ANALYSIS) "Graphe · Analyse" else "Graphe", maxLines = 1) },
                 navigationIcon = {
                     IconButton(onClick = onBack, modifier = Modifier.testTag("function-graph-back")) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Retour")
                     }
                 },
                 actions = {
-                    IconButton(onClick = { showFunctionPanel = !showFunctionPanel }, modifier = Modifier.testTag("function-graph-functions-panel")) {
-                        Icon(Icons.AutoMirrored.Filled.FormatListBulleted, contentDescription = "Fonctions")
+                    if (openContext.mode == FunctionGraphMode.GENERAL) {
+                        IconButton(onClick = { showFunctionPanel = !showFunctionPanel }, modifier = Modifier.testTag("function-graph-functions-panel")) {
+                            Icon(Icons.AutoMirrored.Filled.FormatListBulleted, contentDescription = "Fonctions")
+                        }
                     }
                     IconButton(onClick = { showParameterPanel = !showParameterPanel }, modifier = Modifier.testTag("function-graph-parameters-panel")) {
                         Icon(Icons.Default.Tune, contentDescription = "Paramètres")
@@ -187,10 +226,11 @@ private fun FunctionGraphProductionScreen(
                         study,
                         plot.width.toInt().coerceAtLeast(1),
                         plot.height.toInt().coerceAtLeast(1),
-                        FunctionGraphCurveHitTester.radiusPixels(density = density.density.toDouble())
+                        FunctionGraphCurveHitTester.radiusPixels(density = density.density.toDouble()),
+                        visibleSlotIds = visibleSlotIds
                     )
                 }
-                val adapted = session.updateStudy(study)
+                val adapted = session.updateStudy(study, visibleSlotIds)
                 val contentRevision = adapted.snapshot.revision
                 val coordinator = session.coordinator
                 val selection = session.selection
@@ -200,7 +240,7 @@ private fun FunctionGraphProductionScreen(
                 var fitIntent by remember(coordinator) { mutableStateOf<ProductionFitIntent?>(null) }
                 var fitId by remember(coordinator) { mutableStateOf(0L) }
 
-                LaunchedEffect(session, contentRevision) {
+                LaunchedEffect(session, contentRevision, visibleSlotIds) {
                     fitIntent = null
                     evaluationCoordinator.invalidate()
                     val selected = selection.state.value.marker
@@ -215,13 +255,38 @@ private fun FunctionGraphProductionScreen(
                     // Visibility is presentation state (same math revision), but newly shown slots need sampling.
                     coordinator.updateContent(adapted.snapshot)
                 }
+                LaunchedEffect(study) {
+                    analysisViewModel.pruneIncompatibleOverlayResults(study)
+                }
                 LaunchedEffect(plot.width, plot.height) {
                     fitIntent = null
                     selection.invalidateCycle()
                     coordinator.updatePlotSize(plot.width.toInt().coerceAtLeast(1), plot.height.toInt().coerceAtLeast(1))
                 }
-                val model = remember(study, contentRevision, graphState.available) {
-                    FunctionGraphStudyAdapter.renderModel(study, contentRevision, graphState.available)
+                val model = remember(study, contentRevision, graphState.available, visibleSlotIds) {
+                    FunctionGraphStudyAdapter.renderModel(study, contentRevision, graphState.available, visibleSlotIds)
+                }
+                val derivedOverlayState = remember(openContext, study, analysisState) {
+                    if (analysisCompatible) analysisViewModel.graphOverlayState(openContext, study)
+                    else FunctionGraphOverlayState.incompatible(openContext.analysis)
+                }
+                val analysisOverlays = remember(openContext, study, analysisState) {
+                    if (analysisCompatible) analysisViewModel.graphOverlayRenderModel(openContext, study) else null
+                }
+                LaunchedEffect(openContext.analysis, derivedOverlayState.availability, analysisCompatible) {
+                    navigationViewModel.updateOverlayAvailability(
+                        openContext.analysis, derivedOverlayState.availability, analysisCompatible
+                    )
+                }
+                val analysisOverlayGeometry = remember(analysisOverlays, enabledOverlays, graphState.displayedViewport, plot) {
+                    FunctionGraphAnalysisOverlayGeometryBuilder.build(
+                        analysisOverlays, enabledOverlays, graphState.displayedViewport, plot
+                    )
+                }
+                LaunchedEffect(analysisOverlayGeometry.points, analysisCompatible) {
+                    if (!analysisCompatible || analysisOverlayGeometry.points.none { it.point.id == selectedOverlayPoint?.id }) {
+                        selectedOverlayPoint = null
+                    }
                 }
                 val samplingNotice = remember(model) { functionGraphSamplingNotice(model) }
                 val latestModel = rememberUpdatedState(model)
@@ -341,6 +406,8 @@ private fun FunctionGraphProductionScreen(
                     curveViewport = curveViewport,
                     gridMode = FunctionGridMode.MAJOR_AND_MINOR,
                     marker = markerPresentation,
+                    analysisOverlays = analysisOverlays,
+                    enabledAnalysisOverlays = enabledOverlays,
                     modifier = Modifier.fillMaxSize().testTag("function-graph-production").functionGraphGestures(
                         viewport = { coordinator.state.value.displayedViewport },
                         plot = plot,
@@ -353,6 +420,24 @@ private fun FunctionGraphProductionScreen(
                         onGestureStart = { fitIntent = null; selection.commitPendingTap(); selection.invalidateCycle(); coordinator.beginGesture() },
                         onGestureEnd = coordinator::endGesture,
                         onTap = { touch ->
+                            when (val hit = FunctionGraphOverlayHitTester.resolveNear(
+                                analysisOverlayGeometry.points,
+                                touch.x.toDouble(), touch.y.toDouble(),
+                                FunctionGraphOverlayHitTester.radiusPixels(24.0, density.density.toDouble()),
+                                FunctionGraphOverlayHitTester.radiusPixels(6.0, density.density.toDouble())
+                            )) {
+                                FunctionGraphOverlayHitTester.Resolution.None -> Unit
+                                is FunctionGraphOverlayHitTester.Resolution.Selected -> {
+                                    selectedOverlayPoint = hit.candidate.point
+                                    ambiguousOverlayPoints = emptyList()
+                                    return@functionGraphGestures
+                                }
+                                is FunctionGraphOverlayHitTester.Resolution.Ambiguous -> {
+                                    selectedOverlayPoint = null
+                                    ambiguousOverlayPoints = hit.candidates.map { it.point }
+                                    return@functionGraphGestures
+                                }
+                            }
                             val accepted = coordinator.state.value.available ?: return@functionGraphGestures
                             if (accepted.contentRevision != session.contentRevision) return@functionGraphGestures
                             val source = GraphViewport(accepted.request.xRange, accepted.request.yRange)
@@ -407,7 +492,15 @@ private fun FunctionGraphProductionScreen(
                         shape = MaterialTheme.shapes.small
                     ) { Text(notice, Modifier.padding(horizontal = 10.dp, vertical = 6.dp), style = MaterialTheme.typography.labelSmall) }
                 }
-                if (showFunctionPanel) {
+                selectedOverlayPoint?.let { point ->
+                    FunctionGraphOverlayInfoTooltip(
+                        point = point,
+                        visibleFunctions = openContext.functionIds,
+                        onDismiss = { selectedOverlayPoint = null },
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 8.dp, vertical = 6.dp)
+                    )
+                }
+                if (showFunctionPanel && openContext.mode == FunctionGraphMode.GENERAL) {
                     FunctionGraphFunctionsPanel(
                         study = study,
                         onToggleVisibility = studyViewModel::toggleVisibility,
@@ -429,6 +522,46 @@ private fun FunctionGraphProductionScreen(
                     )
                 }
             }
+            if (openContext.mode == FunctionGraphMode.ANALYSIS) {
+                Column(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    FunctionGraphOverlayCategory.entries.chunked(3).forEach { rowCategories ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            rowCategories.forEach { category ->
+                                val availability = overlayUiState.availability[category] ?: FunctionGraphOverlayAvailability.NO_USABLE_RESULT
+                                val available = availability in setOf(FunctionGraphOverlayAvailability.AVAILABLE, FunctionGraphOverlayAvailability.PARTIAL) && analysisCompatible
+                                val selected = category in enabledOverlays
+                                val style = FunctionGraphOverlayStyles.forCategory(category)
+                                val categoryColor = Color(style.colorArgb.toInt())
+                                val shape = RoundedCornerShape(10.dp)
+                                val neutral = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f)
+                                val disabledText = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.48f)
+                                val buttonModifier = Modifier.weight(1f).height(40.dp).clip(shape)
+                                    .then(if (selected) Modifier.border(1.dp, categoryColor, shape) else Modifier)
+                                    .semantics {
+                                        contentDescription = buildString {
+                                            append(category.shortLabel())
+                                            append(if (available) if (availability == FunctionGraphOverlayAvailability.PARTIAL) ", disponible, recherche partielle" else ", disponible" else ", indisponible")
+                                            append(if (selected) ", activée" else ", désactivée")
+                                        }
+                                    }
+                                    .then(if (available) Modifier.clickable(role = Role.Button) {
+                                        navigationViewModel.setOverlayEnabled(category, !selected)
+                                    } else Modifier)
+                                    .testTag("function-graph-overlay-${category.name.lowercase()}")
+                                Surface(modifier = buttonModifier, color = if (selected) categoryColor.copy(alpha = 0.15f) else neutral, shape = shape) {
+                                    Row(Modifier.fillMaxSize().padding(horizontal = 5.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                                        Text(category.symbol(), color = if (available) categoryColor else disabledText,
+                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold))
+                                        Spacer(Modifier.width(5.dp))
+                                        Text(category.shortLabel(), color = if (available) MaterialTheme.colorScheme.onSurface else disabledText,
+                                            maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             Row(Modifier.fillMaxWidth().height(52.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 OutlinedButton(onClick = {
                     actions.fit?.invoke()
@@ -441,6 +574,124 @@ private fun FunctionGraphProductionScreen(
                 OutlinedButton(onClick = { actions.reset?.invoke() }, modifier = Modifier.weight(1.35f).heightIn(min = 48.dp).testTag("function-graph-reset"), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp)) {
                     Text("Réinitialiser", Modifier.testTag("function-graph-label-reset"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp))
                 }
+            }
+        }
+    }
+    if (ambiguousOverlayPoints.isNotEmpty()) {
+        AlertDialog(
+            onDismissRequest = { ambiguousOverlayPoints = emptyList() },
+            title = { Text("Choisir un point") },
+            text = {
+                Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState())) {
+                    val sameCoordinates = ambiguousOverlayPoints.map { it.x.toBits() to it.y.toBits() }.distinct().size == 1
+                    ambiguousOverlayPoints.forEach { point ->
+                        val functionLabel = when {
+                            openContext?.functionIds?.size.orZero() <= 1 -> null
+                            point.functionIds.size > 1 -> point.functionIds.joinToString(" · ") { it.name.lowercase() }
+                            else -> point.functionIds.singleOrNull()?.name?.lowercase()
+                        }
+                        val label = buildString {
+                            append(point.detailLabel ?: point.category.shortLabel())
+                            if (!sameCoordinates) append(" · (${GraphNumberFormatter.format(point.x)} ; ${GraphNumberFormatter.format(point.y)})")
+                            if (functionLabel != null) append(" · $functionLabel")
+                        }
+                        TextButton(
+                            onClick = {
+                                ambiguousOverlayPoints = emptyList()
+                                selectedOverlayPoint = point
+                            },
+                            modifier = Modifier.fillMaxWidth().testTag("function-graph-overlay-point-${point.id}")
+                        ) {
+                            val style = FunctionGraphOverlayStyles.forCategory(point.category)
+                            androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                Text(point.category.symbol(), color = Color(style.colorArgb.toInt()), style = MaterialTheme.typography.titleMedium)
+                                Spacer(Modifier.width(10.dp))
+                                Text(label, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { ambiguousOverlayPoints = emptyList() }) { Text("Fermer") } }
+        )
+    }
+}
+
+private fun FunctionGraphOverlayCategory.shortLabel() = when (this) {
+    FunctionGraphOverlayCategory.ROOTS -> "Racines"
+    FunctionGraphOverlayCategory.INTERSECTIONS -> "Intersections"
+    FunctionGraphOverlayCategory.EXTREMA -> "Extrema"
+    FunctionGraphOverlayCategory.INFLECTIONS -> "Inflexions"
+    FunctionGraphOverlayCategory.TANGENT -> "Tangente"
+    FunctionGraphOverlayCategory.NORMAL -> "Normale"
+}
+
+private fun FunctionGraphOverlayCategory.symbol() = when (this) {
+    FunctionGraphOverlayCategory.ROOTS -> "x=0"
+    FunctionGraphOverlayCategory.INTERSECTIONS -> "∩"
+    FunctionGraphOverlayCategory.EXTREMA -> "↕"
+    FunctionGraphOverlayCategory.INFLECTIONS -> "∿"
+    FunctionGraphOverlayCategory.TANGENT -> "t"
+    FunctionGraphOverlayCategory.NORMAL -> "n"
+}
+
+private fun Int?.orZero() = this ?: 0
+
+internal fun FunctionGraphAnalysisPoint.userDescription(visibleFunctions: List<com.example.calcstudiopro.functions.domain.FunctionSlotId> = emptyList()): String {
+    val statusText = when (status) {
+        com.example.calcstudiopro.functions.graph.render.FunctionGraphOverlayPointStatus.VALIDATED_NUMERICALLY -> "Validée numériquement"
+        com.example.calcstudiopro.functions.graph.render.FunctionGraphOverlayPointStatus.DETECTED_NUMERICALLY -> "Détectée numériquement"
+        com.example.calcstudiopro.functions.graph.render.FunctionGraphOverlayPointStatus.UNCERTAIN -> "Candidat incertain"
+        com.example.calcstudiopro.functions.graph.render.FunctionGraphOverlayPointStatus.INDETERMINATE -> "Résultat indéterminé"
+    }
+    val confidenceText = when (confidence) {
+        com.example.calcstudiopro.functions.graph.render.FunctionGraphOverlayConfidence.NUMERICALLY_VALIDATED,
+        com.example.calcstudiopro.functions.graph.render.FunctionGraphOverlayConfidence.STRUCTURALLY_ESTABLISHED -> null
+        com.example.calcstudiopro.functions.graph.render.FunctionGraphOverlayConfidence.SAMPLED_EVIDENCE -> "Indice issu d’échantillonnage"
+        com.example.calcstudiopro.functions.graph.render.FunctionGraphOverlayConfidence.INDETERMINATE -> "Confiance indéterminée"
+    }
+    val details = listOfNotNull(statusText, confidenceText,
+        analyzedInterval?.let { "Intervalle étudié [${GraphNumberFormatter.format(it.minimum)} ; ${GraphNumberFormatter.format(it.maximum)}]" },
+        if (searchPartial) "Recherche partielle" else null,
+        diagnostic?.takeIf { it.isNotBlank() && it != statusText })
+    val functionLabel = when {
+        visibleFunctions.size <= 1 -> null
+        functionIds.size > 1 -> functionIds.joinToString(" · ") { it.name.lowercase() }
+        else -> functionIds.singleOrNull()?.name?.lowercase()
+    }
+    val title = listOfNotNull(detailLabel ?: category.shortLabel(), functionLabel).joinToString(" · ")
+    return "$title · (${GraphNumberFormatter.format(x)} ; ${GraphNumberFormatter.format(y)})\n${details.distinct().joinToString(" · ")}"
+}
+
+@Composable
+internal fun FunctionGraphOverlayInfoTooltip(
+    point: FunctionGraphAnalysisPoint,
+    visibleFunctions: List<com.example.calcstudiopro.functions.domain.FunctionSlotId>,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val style = FunctionGraphOverlayStyles.forCategory(point.category)
+    Surface(
+        modifier = modifier.widthIn(max = 460.dp).fillMaxWidth().testTag("function-graph-overlay-tooltip"),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
+        shape = RoundedCornerShape(12.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color(style.colorArgb.toInt())),
+        shadowElevation = 5.dp
+    ) {
+        Row(Modifier.padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text(point.category.symbol(), color = Color(style.colorArgb.toInt()),
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold))
+            Spacer(Modifier.width(8.dp))
+            Text(
+                point.userDescription(visibleFunctions),
+                Modifier.weight(1f),
+                maxLines = 3,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodySmall
+            )
+            IconButton(onClick = onDismiss, modifier = Modifier.testTag("function-graph-overlay-tooltip-dismiss")) {
+                Icon(Icons.Default.Close, contentDescription = "Fermer les informations du point")
             }
         }
     }

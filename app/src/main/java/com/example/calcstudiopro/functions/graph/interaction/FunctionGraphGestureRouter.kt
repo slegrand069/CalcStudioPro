@@ -7,12 +7,15 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberUpdatedState
 import com.example.calcstudiopro.statistics.graph.model.GraphViewport
 import com.example.calcstudiopro.statistics.graph.model.PlotRect
 import com.example.calcstudiopro.statistics.graph.model.ScreenPoint
 import kotlin.math.hypot
 
 /** One pointer router for pan, pinch, taps and double taps; future curve selection can be added here. */
+@Composable
 fun Modifier.functionGraphGestures(
     viewport: () -> GraphViewport,
     plot: PlotRect,
@@ -24,7 +27,20 @@ fun Modifier.functionGraphGestures(
     isNearMarker: (ScreenPoint) -> Boolean = { false },
     onMarkerDrag: (ScreenPoint) -> Unit = {},
     onMarkerDragEnd: () -> Unit = {}
-): Modifier = pointerInput(plot) {
+): Modifier {
+    // pointerInput is keyed by the viewport geometry so it does not restart for every state change.
+    // Keep callbacks and live state fresh separately; otherwise a stable plot can leave taps bound
+    // to the initial (often empty) overlay list captured when the graph first entered composition.
+    val currentViewport = rememberUpdatedState(viewport)
+    val currentOnViewportChange = rememberUpdatedState(onViewportChange)
+    val currentOnGestureStart = rememberUpdatedState(onGestureStart)
+    val currentOnGestureEnd = rememberUpdatedState(onGestureEnd)
+    val currentOnTap = rememberUpdatedState(onTap)
+    val currentOnDoubleTap = rememberUpdatedState(onDoubleTap)
+    val currentIsNearMarker = rememberUpdatedState(isNearMarker)
+    val currentOnMarkerDrag = rememberUpdatedState(onMarkerDrag)
+    val currentOnMarkerDragEnd = rememberUpdatedState(onMarkerDragEnd)
+    return pointerInput(plot) {
     var lastTap: TapRecord? = null
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
@@ -36,14 +52,14 @@ fun Modifier.functionGraphGestures(
         var gestureStarted = false
         var previousCentroid = down.position
         var dragging = false
-        var markerArmed = isNearMarker(ScreenPoint(downPosition.x.toDouble(), downPosition.y.toDouble()))
+        var markerArmed = currentIsNearMarker.value(ScreenPoint(downPosition.x.toDouble(), downPosition.y.toDouble()))
         var markerDragging = false
 
         fun startGesture() {
             if (!gestureStarted) {
                 gestureStarted = true
                 lastTap = null
-                onGestureStart()
+                currentOnGestureStart.value()
             }
         }
 
@@ -53,8 +69,8 @@ fun Modifier.functionGraphGestures(
             if (pressed.isEmpty()) {
                 val released = event.changes.firstOrNull { it.id == downId }?.position ?: downPosition
                 if (gestureStarted) {
-                    if (markerDragging) onMarkerDragEnd()
-                    onGestureEnd()
+                    if (markerDragging) currentOnMarkerDragEnd.value()
+                    currentOnGestureEnd.value()
                 } else if (!moved && !multiTouch) {
                     val now = event.changes.maxOfOrNull(PointerInputChange::uptimeMillis) ?: down.uptimeMillis
                     val prior = lastTap
@@ -63,10 +79,10 @@ fun Modifier.functionGraphGestures(
                         hypot((released.x - prior.position.x).toDouble(), (released.y - prior.position.y).toDouble()) <= viewConfiguration.touchSlop * 2.0
                     if (isDouble) {
                         lastTap = null
-                        onDoubleTap()
+                        currentOnDoubleTap.value()
                     } else {
                         lastTap = TapRecord(released, now)
-                        onTap(ScreenPoint(released.x.toDouble(), released.y.toDouble()))
+                        currentOnTap.value(ScreenPoint(released.x.toDouble(), released.y.toDouble()))
                     }
                 }
                 break
@@ -96,17 +112,17 @@ fun Modifier.functionGraphGestures(
                     startGesture()
                     if (markerArmed) {
                         markerDragging = true
-                        onMarkerDrag(ScreenPoint(position.x.toDouble(), position.y.toDouble()))
-                    } else onViewportChange(
-                            FunctionGraphViewportController.pan(viewport(), total.x.toDouble(), total.y.toDouble(), plot)
+                        currentOnMarkerDrag.value(ScreenPoint(position.x.toDouble(), position.y.toDouble()))
+                    } else currentOnViewportChange.value(
+                            FunctionGraphViewportController.pan(currentViewport.value(), total.x.toDouble(), total.y.toDouble(), plot)
                         )
                 } else if (dragging) {
                     moved = true
                     startGesture()
                     val delta = position - oldPosition
-                    if (markerDragging) onMarkerDrag(ScreenPoint(position.x.toDouble(), position.y.toDouble()))
-                    else onViewportChange(
-                            FunctionGraphViewportController.pan(viewport(), delta.x.toDouble(), delta.y.toDouble(), plot)
+                    if (markerDragging) currentOnMarkerDrag.value(ScreenPoint(position.x.toDouble(), position.y.toDouble()))
+                    else currentOnViewportChange.value(
+                            FunctionGraphViewportController.pan(currentViewport.value(), delta.x.toDouble(), delta.y.toDouble(), plot)
                         )
                 }
                 previousCentroid = position
@@ -119,9 +135,9 @@ fun Modifier.functionGraphGestures(
                 val oldRadius = meanRadius(previous, previousCentroid)
                 val newRadius = meanRadius(current, currentCentroid)
                 val zoom = if (oldRadius > 0.0 && newRadius.isFinite()) newRadius / oldRadius else 1.0
-                onViewportChange(
+                currentOnViewportChange.value(
                     FunctionGraphViewportController.transform(
-                        viewport(),
+                        currentViewport.value(),
                         ScreenPoint(previousCentroid.x.toDouble(), previousCentroid.y.toDouble()),
                         ScreenPoint(currentCentroid.x.toDouble(), currentCentroid.y.toDouble()),
                         zoom,
@@ -134,6 +150,7 @@ fun Modifier.functionGraphGestures(
             pressed.forEach(PointerInputChange::consume)
             previous = current
         }
+    }
     }
 }
 

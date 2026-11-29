@@ -72,6 +72,7 @@ import com.example.calcstudiopro.arithmetic.ArithmeticViewModel
 import com.example.calcstudiopro.functions.FunctionStudyRoute
 import com.example.calcstudiopro.functions.FunctionStudyViewModel
 import com.example.calcstudiopro.functions.graph.FunctionGraphViewportMemory
+import com.example.calcstudiopro.functions.graph.FunctionGraphNavigationViewModel
 import com.example.calcstudiopro.functions.graph.ui.FunctionGraphRoute
 import com.example.calcstudiopro.functions.FunctionExpressionEditorRoute
 import com.example.calcstudiopro.functions.FunctionStudyManagementRoute
@@ -138,6 +139,7 @@ class MainActivity : ComponentActivity() {
                     factory = remember { FunctionStudyViewModel.Factory(functionStudyStore) }
                 )
                 val functionAnalysisViewModel: FunctionAnalysisViewModel = viewModel()
+                val functionGraphNavigationViewModel: FunctionGraphNavigationViewModel = viewModel()
                 val functionGraphViewportMemory: FunctionGraphViewportMemory = viewModel()
                 val appSettings by settingsViewModel.state.collectAsState()
                 val currentBackStackEntry by navController.currentBackStackEntryAsState()
@@ -214,7 +216,10 @@ class MainActivity : ComponentActivity() {
                                 onBack = { navController.popBackStack() },
                                 onOpenStudies = { navController.navigate("functions/studies") },
                                 onOpenEditor = { slotId -> navController.navigate("functions/edit/${slotId.code}") },
-                                onOpenGraph = { navController.navigate("functions/graph") },
+                                onOpenGraph = {
+                                    functionGraphNavigationViewModel.openGeneral()
+                                    navController.navigate("functions/graph")
+                                },
                                 onOpenTable = { navController.navigate("functions/table") },
                                 onOpenAnalysis = { navController.navigate("functions/analysis") }
                             )
@@ -223,6 +228,8 @@ class MainActivity : ComponentActivity() {
                             CalcStudioProTheme(darkTheme = true) {
                                 FunctionGraphRoute(
                                     studyViewModel = functionStudyViewModel,
+                                    analysisViewModel = functionAnalysisViewModel,
+                                    navigationViewModel = functionGraphNavigationViewModel,
                                     viewportMemory = functionGraphViewportMemory,
                                     onBack = { navController.popBackStack() }
                                 )
@@ -233,7 +240,10 @@ class MainActivity : ComponentActivity() {
                                 FunctionValueTableRoute(
                                     studyViewModel = functionStudyViewModel,
                                     onBack = { navController.popBackStack() },
-                                    onOpenGraph = { navController.navigate("functions/graph") }
+                                    onOpenGraph = {
+                                        functionGraphNavigationViewModel.openGeneral()
+                                        navController.navigate("functions/graph")
+                                    }
                                 )
                             }
                         }
@@ -246,7 +256,10 @@ class MainActivity : ComponentActivity() {
                                 initialGraphXMinimum = graphX?.minimum,
                                 initialGraphXMaximum = graphX?.maximum,
                                 onBack = { navController.popBackStack() },
-                                onOpenGraph = { navController.navigate("functions/graph") }
+                                onOpenGraph = { graphContext ->
+                                    functionGraphNavigationViewModel.openAnalysis(graphContext)
+                                    navController.navigate("functions/graph")
+                                }
                             )
                         }
                         composable("functions/studies") {

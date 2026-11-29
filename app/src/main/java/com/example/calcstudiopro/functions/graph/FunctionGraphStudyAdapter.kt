@@ -29,14 +29,14 @@ class FunctionGraphStudyContentTracker(initialStudy: FunctionStudy) {
 
     val revision: Long get() = currentRevision
 
-    fun update(study: FunctionStudy): AdaptedFunctionGraphContent {
+    fun update(study: FunctionStudy, visibleSlotIds: Set<FunctionSlotId>? = null): AdaptedFunctionGraphContent {
         val nextKey = FunctionGraphStudyAdapter.mathKey(study)
         if (nextKey != key) {
             check(currentRevision < Long.MAX_VALUE) { "Graph content revision exhausted." }
             key = nextKey
             currentRevision++
         }
-        return FunctionGraphStudyAdapter.content(study, currentRevision)
+        return FunctionGraphStudyAdapter.content(study, currentRevision, visibleSlotIds)
     }
 }
 
@@ -50,14 +50,18 @@ object FunctionGraphStudyAdapter {
     )
 
     /** All six stable slots are sent; hidden slots carry no sampling work. ASTs are reused. */
-    fun content(study: FunctionStudy, revision: Long): AdaptedFunctionGraphContent {
+    fun content(
+        study: FunctionStudy,
+        revision: Long,
+        visibleSlotIds: Set<FunctionSlotId>? = null
+    ): AdaptedFunctionGraphContent {
         require(revision >= 0)
         val functions = FunctionSlotId.ordered.map { id ->
             val slot = study.slot(id)
             FunctionGraphInput(
                 id = id,
                 expression = slot.compiledExpression,
-                isVisible = slot.isVisible,
+                isVisible = visibleSlotIds?.contains(id) ?: slot.isVisible,
                 parameterDependencies = slot.usedParameters
             )
         }
@@ -76,7 +80,8 @@ object FunctionGraphStudyAdapter {
     fun renderModel(
         study: FunctionStudy,
         revision: Long,
-        accepted: FunctionGraphAcceptedResult?
+        accepted: FunctionGraphAcceptedResult?,
+        visibleSlotIds: Set<FunctionSlotId>? = null
     ): FunctionGraphRenderModel {
         val compatibleBatch: FunctionGraphBatchResult? = accepted?.takeIf { it.contentRevision == revision }?.let { result ->
             val inputs = result.request.functions.associateBy { it.id }
@@ -93,6 +98,6 @@ object FunctionGraphStudyAdapter {
                 result.batch.generation, validResults, result.batch.totalEvaluationCount
             )
         }
-        return FunctionGraphRenderModel.from(study, compatibleBatch)
+        return FunctionGraphRenderModel.from(study, compatibleBatch, visibleSlotIds)
     }
 }

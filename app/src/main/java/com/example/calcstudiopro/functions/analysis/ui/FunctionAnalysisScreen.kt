@@ -86,6 +86,7 @@ import com.example.calcstudiopro.functions.domain.FunctionColor
 import com.example.calcstudiopro.functions.domain.FunctionSlot
 import com.example.calcstudiopro.functions.domain.FunctionSlotId
 import com.example.calcstudiopro.functions.domain.FunctionStudy
+import com.example.calcstudiopro.functions.graph.FunctionGraphOpenContext
 import com.example.calcstudiopro.functions.domain.FunctionAnalysisSettings
 import com.example.calcstudiopro.functions.domain.FunctionAnalysisFormSettings
 import com.example.calcstudiopro.functions.domain.FunctionAnalysisHistoryEntry
@@ -104,7 +105,7 @@ fun FunctionAnalysisRoute(
     initialGraphXMinimum: Double? = null,
     initialGraphXMaximum: Double? = null,
     onBack: () -> Unit,
-    onOpenGraph: () -> Unit = {}
+    onOpenGraph: (FunctionGraphOpenContext) -> Unit = {}
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val analysisState by analysisViewModel.state.collectAsStateWithLifecycle()
@@ -140,7 +141,9 @@ fun FunctionAnalysisRoute(
                 listOf(slot), null, null, x, null))
         },
         onBack = onBack,
-        onOpenGraph = onOpenGraph
+        onOpenGraph = {
+            state.study?.let(analysisViewModel::graphOpenContext)?.let(onOpenGraph)
+        }
     )
 }
 
@@ -229,7 +232,7 @@ fun FunctionAnalysisScreen(
     initialGraphXMinimum: Double? = null,
     initialGraphXMaximum: Double? = null,
     analysisState: FunctionAnalysisUiState = FunctionAnalysisUiState.NoResult,
-    onObserveAnalysis: (String, String) -> Unit = { _, _ -> },
+    onObserveAnalysis: (FunctionStudy, String) -> Unit = { _, _ -> },
     onInvalidateAnalysis: () -> Unit = {},
     onCancelAnalysis: () -> Unit = {},
     onRunSearch: (FunctionStudy, FunctionSlotId, FunctionSlotId?, Double, Double, RootSearchLevel) -> Unit = { _, _, _, _, _, _ -> },
@@ -346,7 +349,7 @@ fun FunctionAnalysisScreen(
         }
     }
     val pointIdentity = currentIdentityKey
-    LaunchedEffect(studyKey, currentIdentityKey) { onObserveAnalysis(studyKey, currentIdentityKey) }
+    LaunchedEffect(studyKey, currentIdentityKey) { study?.let { onObserveAnalysis(it, currentIdentityKey) } }
     LaunchedEffect(studyKey, family, selectedId, pointIdentity) {
         if (study != null && (family == FunctionAnalysisFamily.DERIVATIVES || family == FunctionAnalysisFamily.TANGENT_NORMAL)) {
             val x = FunctionAnalysisFormValidation.point(pointText)
@@ -601,7 +604,7 @@ private fun AnalysisExecutionContent(
         }
         if (previous != null) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             InfoCard("Résultat obsolète : la demande ou le contexte de l’étude a changé. Relancez l’analyse.")
-            AnalysisPayloadContent(previous, request!!, partial = state is FunctionAnalysisUiState.Partial, stale = true, onOpenGraph = onOpenGraph)
+            AnalysisPayloadContent(previous, request!!, partial = state is FunctionAnalysisUiState.Partial, stale = true, onOpenGraph = null)
         } else InfoCard("Calcul précédent invalidé. Lancez l’analyse avec les paramètres courants.")
         return
     }
@@ -624,7 +627,7 @@ private fun AnalysisExecutionContent(
         }
         is FunctionAnalysisUiState.Stale -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             InfoCard("Résultat obsolète : les paramètres de l’étude ou la demande ont changé. Relancez l’analyse.")
-            AnalysisPayloadContent(state.previousResult, state.request, partial = false, stale = true, onOpenGraph = onOpenGraph)
+            AnalysisPayloadContent(state.previousResult, state.request, partial = false, stale = true, onOpenGraph = null)
         }
         is FunctionAnalysisUiState.Available -> AnalysisPayloadContent(state.result, state.request, partial = false, stale = false, onOpenGraph = onOpenGraph)
         is FunctionAnalysisUiState.Partial -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -643,14 +646,14 @@ private fun FunctionAnalysisRequest.family(): FunctionAnalysisFamily = when (thi
 }
 
 @Composable
-private fun AnalysisPayloadContent(payload: FunctionAnalysisResultPayload, request: FunctionAnalysisRequest, partial: Boolean, stale: Boolean, onOpenGraph: () -> Unit) {
+private fun AnalysisPayloadContent(payload: FunctionAnalysisResultPayload, request: FunctionAnalysisRequest, partial: Boolean, stale: Boolean, onOpenGraph: (() -> Unit)?) {
     when (payload) {
-        is FunctionAnalysisResultPayload.Search -> SearchPayload(payload.result, null, partial)
-        is FunctionAnalysisResultPayload.Intersections -> SearchPayload(payload.result, payload.points, partial, payload.supplementalScalarEvaluations)
-        is FunctionAnalysisResultPayload.Study -> StudyPayload(payload.result)
+        is FunctionAnalysisResultPayload.Search -> SearchPayload(payload.result, null, partial, onOpenGraph = onOpenGraph)
+        is FunctionAnalysisResultPayload.Intersections -> SearchPayload(payload.result, payload.points, partial, payload.supplementalScalarEvaluations, onOpenGraph)
+        is FunctionAnalysisResultPayload.Study -> StudyPayload(payload.result, onOpenGraph)
         is FunctionAnalysisResultPayload.Derivatives -> {
             val x = (request as? FunctionAnalysisRequest.DerivativesAt)?.x ?: return
-            DerivativePayload(payload.result, x)
+            DerivativePayload(payload.result, x, onOpenGraph)
         }
         is FunctionAnalysisResultPayload.TangentNormal -> TangentPayload(payload.result, onOpenGraph)
     }
@@ -659,8 +662,10 @@ private fun AnalysisPayloadContent(payload: FunctionAnalysisResultPayload, reque
 @Composable
 private fun SearchPayload(result: com.example.calcstudiopro.domain.functions.analysis.RootSearchResult,
                           intersections: List<FunctionAnalysisIntersectionResult>?, partial: Boolean,
-                          supplementalScalarEvaluations: Int = 0) {
+                          supplementalScalarEvaluations: Int = 0,
+                          onOpenGraph: (() -> Unit)? = null) {
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        GraphAction(onOpenGraph)
         SectionCard {
             Text(if (intersections == null) "Racines détectées" else "Intersections détectées", fontWeight = FontWeight.SemiBold)
             Text("${result.solutions.size} solution(s) validée(s) numériquement · ${result.interval.minimum.toUiNumber()} à ${result.interval.maximum.toUiNumber()}")
@@ -701,10 +706,11 @@ private fun SearchPayload(result: com.example.calcstudiopro.domain.functions.ana
 }
 
 @Composable
-private fun StudyPayload(result: com.example.calcstudiopro.domain.functions.analysis.FunctionNumericalStudyResult) {
+private fun StudyPayload(result: com.example.calcstudiopro.domain.functions.analysis.FunctionNumericalStudyResult, onOpenGraph: (() -> Unit)?) {
     val points = result.points.sortedBy { it.x }
     val tables = FunctionAnalysisStudyTableBuilder.build(result, Double::toUiNumber)
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        GraphAction(onOpenGraph)
         SectionCard {
             Text("Synthèse", fontWeight = FontWeight.SemiBold)
             Text("Étude numérique sur [${result.interval.minimum.toUiNumber()} ; ${result.interval.maximum.toUiNumber()}] · ${result.stopReason.userLabel()}")
@@ -740,7 +746,7 @@ private fun StudyPayload(result: com.example.calcstudiopro.domain.functions.anal
 private fun Int.subscript(): String = toString().map { "₀₁₂₃₄₅₆₇₈₉"[it.digitToInt()] }.joinToString("")
 
 @Composable
-private fun DerivativePayload(result: com.example.calcstudiopro.domain.functions.DifferentiatedExpressionEvaluation, x: Double) {
+private fun DerivativePayload(result: com.example.calcstudiopro.domain.functions.DifferentiatedExpressionEvaluation, x: Double, onOpenGraph: (() -> Unit)?) {
     val values = listOf(
         FunctionAnalysisDisplayedValue("f(${x.toUiNumber()})", (result.value as? com.example.calcstudiopro.domain.functions.ExpressionEvaluation.Success)?.value?.toUiNumber(), result.value.toUiStatus(), (result.value as? com.example.calcstudiopro.domain.functions.ExpressionEvaluation.Failure)?.error?.let { it.userLabel() }),
         FunctionAnalysisDisplayedValue("f′(${x.toUiNumber()})", (result.firstDerivative as? DerivativeEvaluation.Value)?.value?.toUiNumber(), result.firstDerivative.toUiStatus(), (result.firstDerivative as? DerivativeEvaluation.Failure)?.reason?.userLabel()),
@@ -748,6 +754,7 @@ private fun DerivativePayload(result: com.example.calcstudiopro.domain.functions
     )
     SectionCard {
         Text("Résultats en x = ${x.toUiNumber()}", fontWeight = FontWeight.SemiBold)
+        GraphAction(onOpenGraph)
         values.forEach { DerivativeDemoValueRow(it) }
         ExpandableSection("Diagnostics et statuts détaillés") {
             values.filter { it.diagnostic != null }.forEach { Text("${it.label} : ${it.diagnostic}", Modifier.padding(8.dp), style = MaterialTheme.typography.bodySmall) }
@@ -797,7 +804,7 @@ private fun com.example.calcstudiopro.domain.functions.DerivativeFailure.userLab
 }
 
 @Composable
-private fun TangentPayload(result: com.example.calcstudiopro.domain.functions.analysis.TangentNormalResult, onOpenGraph: () -> Unit) {
+private fun TangentPayload(result: com.example.calcstudiopro.domain.functions.analysis.TangentNormalResult, onOpenGraph: (() -> Unit)?) {
     SectionCard {
         Text("Tangente et normale", fontWeight = FontWeight.SemiBold)
         result.contactPoint?.let { ResultLine("Point de contact", "(${it.x.toUiNumber()} ; ${it.y.toUiNumber()})") }
@@ -805,7 +812,14 @@ private fun TangentPayload(result: com.example.calcstudiopro.domain.functions.an
         LineResult("Tangente", result.tangent.equation, result.tangent.slope, result.tangent.availability.userLabel(), result.tangent.slopeIntercept)
         LineResult("Normale", result.normal.equation, result.normal.slope, result.normal.availability.userLabel(), result.normal.slopeIntercept)
         result.warnings.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        OutlinedButton(onClick = onOpenGraph, enabled = false, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.ShowChart, null); Spacer(Modifier.width(8.dp)); Text("Visualisation graphique dans F4.6") }
+        GraphAction(onOpenGraph)
+    }
+}
+
+@Composable
+private fun GraphAction(onOpenGraph: (() -> Unit)?) {
+    OutlinedButton(onClick = { onOpenGraph?.invoke() }, enabled = onOpenGraph != null, modifier = Modifier.fillMaxWidth().testTag("analysis-view-on-graph")) {
+        Icon(Icons.Default.ShowChart, null); Spacer(Modifier.width(8.dp)); Text("Voir sur le graphique")
     }
 }
 

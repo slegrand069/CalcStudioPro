@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.toArgb
@@ -33,6 +34,13 @@ import com.example.calcstudiopro.functions.graph.render.CachedTickLabel
 import com.example.calcstudiopro.functions.graph.render.FunctionGraphGeometryBuilder
 import com.example.calcstudiopro.functions.graph.render.FunctionGraphGeometryRequest
 import com.example.calcstudiopro.functions.graph.render.FunctionGraphRenderModel
+import com.example.calcstudiopro.functions.graph.render.FunctionGraphAnalysisOverlays
+import com.example.calcstudiopro.functions.graph.render.FunctionGraphAnalysisOverlayGeometryBuilder
+import com.example.calcstudiopro.functions.graph.render.FunctionGraphOverlayMarkerLayout
+import com.example.calcstudiopro.functions.graph.render.FunctionGraphOverlayStyles
+import com.example.calcstudiopro.functions.graph.render.FunctionGraphOverlayMarkerShape
+import com.example.calcstudiopro.functions.graph.render.FunctionGraphOverlayLineStyle
+import com.example.calcstudiopro.functions.graph.render.isUncertainMarker
 import com.example.calcstudiopro.functions.graph.render.FunctionGridMode
 import com.example.calcstudiopro.functions.graph.render.FunctionGraphPathTransform
 import com.example.calcstudiopro.functions.graph.render.drawFunctionGraph
@@ -40,6 +48,7 @@ import com.example.calcstudiopro.statistics.graph.model.GraphViewport
 import com.example.calcstudiopro.statistics.graph.model.PlotRect
 import com.example.calcstudiopro.statistics.graph.domain.GraphTransform
 import com.example.calcstudiopro.statistics.graph.model.DataPoint
+import com.example.calcstudiopro.functions.graph.FunctionGraphOverlayCategory
 import kotlin.math.max
 
 data class FunctionGraphMarkerPresentation(
@@ -63,6 +72,8 @@ fun FunctionGraphCanvas(
     modifier: Modifier = Modifier.fillMaxWidth().height(320.dp),
     viewportGeneration: Long = 0L,
     marker: FunctionGraphMarkerPresentation? = null,
+    analysisOverlays: FunctionGraphAnalysisOverlays? = null,
+    enabledAnalysisOverlays: Set<FunctionGraphOverlayCategory> = emptySet(),
     testTag: String = "function-graph-canvas"
 ) {
     val colors = MaterialTheme.colorScheme
@@ -100,6 +111,12 @@ fun FunctionGraphCanvas(
         }
         val pathTransform = remember(curveViewport, viewport, curveGeometry.plot, plot) {
             FunctionGraphPathTransform.between(curveViewport, viewport, curveGeometry.plot, plot)
+        }
+        val analysisOverlayGeometry = remember(analysisOverlays, enabledAnalysisOverlays, viewport, plot) {
+            FunctionGraphAnalysisOverlayGeometryBuilder.build(analysisOverlays, enabledAnalysisOverlays, viewport, plot)
+        }
+        val markerPlacements = remember(analysisOverlayGeometry.points, density.density) {
+            FunctionGraphOverlayMarkerLayout.place(analysisOverlayGeometry.points)
         }
 
         val curvePaths = remember(curveGeometry) {
@@ -149,10 +166,13 @@ fun FunctionGraphCanvas(
                 else -> "visible"
             }}"
         }
+        val overlayStatus = analysisOverlayGeometry.points.groupingBy { it.point.category }.eachCount()
+            .entries.joinToString("; ") { "${it.key.name.lowercase()} : ${it.value} point(s)" }
 
         Canvas(
             modifier = Modifier.fillMaxSize().testTag(testTag).semantics {
-                contentDescription = "Graphe de fonctions. Génération données ${model.dataGeneration ?: "aucune"}. $visibleStatus"
+                contentDescription = "Graphe de fonctions. Génération données ${model.dataGeneration ?: "aucune"}. $visibleStatus" +
+                    if (overlayStatus.isBlank()) "" else ". Résultats d’analyse affichés : $overlayStatus"
                 stateDescription = "X ${viewport.x.minimum} à ${viewport.x.maximum} ; Y ${viewport.y.minimum} à ${viewport.y.maximum}$markerStatus"
             }
         ) {
@@ -168,6 +188,34 @@ fun FunctionGraphCanvas(
                 labelColor = colors.onSurface,
                 pathTransform = pathTransform
             )
+            analysisOverlayGeometry.lines.forEach { rendered ->
+                val style = FunctionGraphOverlayStyles.forCategory(rendered.line.category)
+                val lineColor = Color(style.colorArgb.toInt())
+                val dash = if (style.lineStyle == FunctionGraphOverlayLineStyle.DASHED) {
+                    PathEffect.dashPathEffect(floatArrayOf(9.dp.toPx(), 6.dp.toPx()))
+                } else null
+                drawLine(
+                    color = Color.Black.copy(alpha = 0.9f),
+                    start = Offset(rendered.x1.toFloat(), rendered.y1.toFloat()),
+                    end = Offset(rendered.x2.toFloat(), rendered.y2.toFloat()),
+                    strokeWidth = 4.dp.toPx(), pathEffect = dash
+                )
+                drawLine(
+                    color = lineColor,
+                    start = Offset(rendered.x1.toFloat(), rendered.y1.toFloat()),
+                    end = Offset(rendered.x2.toFloat(), rendered.y2.toFloat()),
+                    strokeWidth = 2.6.dp.toPx(), pathEffect = dash
+                )
+            }
+            markerPlacements.forEach { placement ->
+                val rendered = placement.projected
+                if (rendered.x !in plot.left..(plot.left + plot.width) || rendered.y !in plot.top..(plot.top + plot.height)) return@forEach
+                val style = FunctionGraphOverlayStyles.forCategory(rendered.point.category)
+                val color = Color(style.colorArgb.toInt())
+                val markerRadius = (7.0 - placement.concentricIndex * (4.0 / (placement.concentricCount + 1))).coerceAtLeast(3.0).dp.toPx()
+                drawAnalysisPoint(placement.markerX.toFloat(), placement.markerY.toFloat(), color, rendered.point.category,
+                    rendered.point.isUncertainMarker(), markerRadius)
+            }
             if (markerPoint != null && markerLabel != null && markerPoint.x.isFinite() && markerPoint.y.isFinite() &&
                 markerPoint.x in plot.left..(plot.left + plot.width) && markerPoint.y in plot.top..(plot.top + plot.height)
             ) {
@@ -188,6 +236,43 @@ fun FunctionGraphCanvas(
                 drawText(markerLabel, color = colors.onSurface, topLeft = Offset(safeLeft + padding, safeTop + padding))
             }
         }
+    }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawAnalysisPoint(
+    x: Float,
+    y: Float,
+    color: Color,
+    category: FunctionGraphOverlayCategory,
+    uncertain: Boolean,
+    radius: Float
+) {
+    val center = Offset(x, y)
+    val shape = FunctionGraphOverlayStyles.forCategory(category).markerShape
+    val markerPath = when (shape) {
+        FunctionGraphOverlayMarkerShape.DIAMOND -> Path().apply { moveTo(x, y - radius); lineTo(x + radius, y); lineTo(x, y + radius); lineTo(x - radius, y); close() }
+        FunctionGraphOverlayMarkerShape.TRIANGLE -> Path().apply { moveTo(x, y - radius); lineTo(x + radius, y + radius); lineTo(x - radius, y + radius); close() }
+        else -> null
+    }
+    fun drawShape(color: Color, stroke: Stroke? = null) {
+        when (shape) {
+            FunctionGraphOverlayMarkerShape.CIRCLE -> drawCircle(color, radius, center, style = stroke ?: androidx.compose.ui.graphics.drawscope.Fill)
+            FunctionGraphOverlayMarkerShape.SQUARE -> drawRect(color, Offset(x - radius, y - radius), androidx.compose.ui.geometry.Size(radius * 2, radius * 2), style = stroke ?: androidx.compose.ui.graphics.drawscope.Fill)
+            FunctionGraphOverlayMarkerShape.DIAMOND, FunctionGraphOverlayMarkerShape.TRIANGLE -> drawPath(markerPath!!, color, style = stroke ?: androidx.compose.ui.graphics.drawscope.Fill)
+            FunctionGraphOverlayMarkerShape.NONE -> Unit
+        }
+    }
+    when (category) {
+        FunctionGraphOverlayCategory.ROOTS, FunctionGraphOverlayCategory.INTERSECTIONS,
+        FunctionGraphOverlayCategory.EXTREMA, FunctionGraphOverlayCategory.INFLECTIONS -> {
+            drawShape(Color.Black.copy(alpha = 0.9f), Stroke(1.4.dp.toPx()))
+            drawShape(color)
+            if (uncertain) {
+                drawCircle(Color.Black, radius = 2.8.dp.toPx(), center = Offset(x + radius * 0.68f, y - radius * 0.68f))
+                drawCircle(Color.White, radius = 1.8.dp.toPx(), center = Offset(x + radius * 0.68f, y - radius * 0.68f))
+            }
+        }
+        FunctionGraphOverlayCategory.TANGENT, FunctionGraphOverlayCategory.NORMAL -> Unit
     }
 }
 
