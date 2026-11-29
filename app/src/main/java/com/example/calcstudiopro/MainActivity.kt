@@ -77,6 +77,7 @@ import com.example.calcstudiopro.functions.FunctionExpressionEditorRoute
 import com.example.calcstudiopro.functions.FunctionStudyManagementRoute
 import com.example.calcstudiopro.functions.table.ui.FunctionValueTableRoute
 import com.example.calcstudiopro.functions.analysis.ui.FunctionAnalysisRoute
+import com.example.calcstudiopro.functions.analysis.ui.FunctionAnalysisViewModel
 import com.example.calcstudiopro.functions.domain.FunctionSlotId
 import com.example.calcstudiopro.functions.persistence.FunctionStudyStore
 import com.example.calcstudiopro.statistics.graph.ui.GraphDemoScreen
@@ -136,6 +137,7 @@ class MainActivity : ComponentActivity() {
                 val functionStudyViewModel: FunctionStudyViewModel = viewModel(
                     factory = remember { FunctionStudyViewModel.Factory(functionStudyStore) }
                 )
+                val functionAnalysisViewModel: FunctionAnalysisViewModel = viewModel()
                 val functionGraphViewportMemory: FunctionGraphViewportMemory = viewModel()
                 val appSettings by settingsViewModel.state.collectAsState()
                 val currentBackStackEntry by navController.currentBackStackEntryAsState()
@@ -240,6 +242,7 @@ class MainActivity : ComponentActivity() {
                             val graphX = activeStudy?.let { functionGraphViewportMemory.get(it.id).x }
                             FunctionAnalysisRoute(
                                 viewModel = functionStudyViewModel,
+                                analysisViewModel = functionAnalysisViewModel,
                                 initialGraphXMinimum = graphX?.minimum,
                                 initialGraphXMaximum = graphX?.maximum,
                                 onBack = { navController.popBackStack() },

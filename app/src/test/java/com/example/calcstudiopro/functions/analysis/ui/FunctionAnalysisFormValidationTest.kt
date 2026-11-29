@@ -11,7 +11,7 @@ import com.example.calcstudiopro.functions.domain.FunctionColor
 
 class FunctionAnalysisFormValidationTest {
     @Test fun acceptsFrenchDecimalsAndScientificNotation() {
-        val parsed = FunctionAnalysisFormValidation.interval("−2".replace('−', '-'), "5,25")
+        val parsed = FunctionAnalysisFormValidation.interval("−2", "5,25")
         assertTrue(parsed.errors.toString(), parsed.value != null)
         assertEquals(-2.0, parsed.value!!.minimum, 0.0)
         assertEquals(5.25, parsed.value!!.maximum, 0.0)

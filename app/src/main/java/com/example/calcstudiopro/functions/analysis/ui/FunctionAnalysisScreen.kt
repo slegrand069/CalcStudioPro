@@ -50,6 +50,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -70,11 +72,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.calcstudiopro.BuildConfig
+import androidx.compose.material3.CircularProgressIndicator
+import com.example.calcstudiopro.domain.functions.analysis.RootSearchLevel
+import com.example.calcstudiopro.domain.functions.DerivativeEvaluation
 import com.example.calcstudiopro.domain.functions.analysis.CurvatureKind
 import com.example.calcstudiopro.domain.functions.analysis.GlobalConclusionKind
 import com.example.calcstudiopro.domain.functions.analysis.InflectionKind
-import com.example.calcstudiopro.domain.functions.analysis.RootSearchLevel
 import com.example.calcstudiopro.domain.functions.analysis.StudyPointKind
 import com.example.calcstudiopro.domain.functions.analysis.VariationKind
 import com.example.calcstudiopro.functions.FunctionStudyViewModel
@@ -89,17 +92,29 @@ import kotlin.math.sqrt
 @Composable
 fun FunctionAnalysisRoute(
     viewModel: FunctionStudyViewModel,
+    analysisViewModel: FunctionAnalysisViewModel,
     initialGraphXMinimum: Double? = null,
     initialGraphXMaximum: Double? = null,
     onBack: () -> Unit,
     onOpenGraph: () -> Unit = {}
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val analysisState by analysisViewModel.state.collectAsStateWithLifecycle()
+    DisposableEffect(analysisViewModel) {
+        onDispose { analysisViewModel.cancelForLeavingScreen() }
+    }
     FunctionAnalysisScreen(
         study = state.study,
         loadError = state.loadError,
         initialGraphXMinimum = initialGraphXMinimum,
         initialGraphXMaximum = initialGraphXMaximum,
+        analysisState = analysisState,
+        onObserveAnalysis = analysisViewModel::observe,
+        onInvalidateAnalysis = analysisViewModel::invalidate,
+        onCancelAnalysis = analysisViewModel::cancel,
+        onRunSearch = { study, first, second, min, max, level -> analysisViewModel.search(study, first, second, min, max, level) },
+        onRunStudy = { study, slot, min, max, level -> analysisViewModel.study(study, slot, min, max, level) },
+        onRunPoint = { study, slot, x, tangent -> analysisViewModel.point(study, slot, x, tangent) },
         onBack = onBack,
         onOpenGraph = onOpenGraph
     )
@@ -111,6 +126,13 @@ fun FunctionAnalysisScreen(
     loadError: String? = null,
     initialGraphXMinimum: Double? = null,
     initialGraphXMaximum: Double? = null,
+    analysisState: FunctionAnalysisUiState = FunctionAnalysisUiState.NoResult,
+    onObserveAnalysis: (String, String) -> Unit = { _, _ -> },
+    onInvalidateAnalysis: () -> Unit = {},
+    onCancelAnalysis: () -> Unit = {},
+    onRunSearch: (FunctionStudy, FunctionSlotId, FunctionSlotId?, Double, Double, RootSearchLevel) -> Unit = { _, _, _, _, _, _ -> },
+    onRunStudy: (FunctionStudy, FunctionSlotId, Double, Double, RootSearchLevel) -> Unit = { _, _, _, _, _ -> },
+    onRunPoint: (FunctionStudy, FunctionSlotId, Double, Boolean) -> Unit = { _, _, _, _ -> },
     onBack: () -> Unit,
     onOpenGraph: () -> Unit = {}
 ) {
@@ -126,12 +148,10 @@ fun FunctionAnalysisScreen(
     var pointText by rememberSaveable(studyKey) { mutableStateOf("2") }
     var levelName by rememberSaveable(studyKey) { mutableStateOf(RootSearchLevel.STANDARD.name) }
     var intersectionMode by rememberSaveable(studyKey) { mutableStateOf(false) }
-    var statusText by rememberSaveable(studyKey) { mutableStateOf<String?>(null) }
     var minimumError by rememberSaveable(studyKey) { mutableStateOf<String?>(null) }
     var maximumError by rememberSaveable(studyKey) { mutableStateOf<String?>(null) }
     var pointError by rememberSaveable(studyKey) { mutableStateOf<String?>(null) }
     var showHelp by remember { mutableStateOf(false) }
-    var demoMode by rememberSaveable(studyKey) { mutableIntStateOf(-1) }
 
     val selectedId = FunctionSlotId.entries.firstOrNull { it.code == selectedCode }
     val selectedSecondId = FunctionSlotId.entries.firstOrNull { it.code == secondCode }
@@ -147,6 +167,37 @@ fun FunctionAnalysisScreen(
             minimumText, maximumText, available.map { it.id.code }.toSet(), selectedCode,
             secondCode.takeIf { it.isNotBlank() }, intersectionMode
         )
+    }
+    val currentIdentityKey = when (family) {
+        FunctionAnalysisFamily.ROOTS_AND_INTERSECTIONS -> {
+            val parsed = searchValidation.interval
+            val validSelection = selectedId != null && (!intersectionMode || (selectedSecondId != null && selectedSecondId != selectedId))
+            if (study != null && parsed != null && searchValidation.selectionError == null && validSelection) {
+                val ids = if (intersectionMode) setOf(selectedId!!, selectedSecondId!!) else setOf(selectedId!!)
+                FunctionAnalysisIdentity.search(study.analysisContextSnapshot(ids), selectedId, selectedSecondId.takeIf { intersectionMode }, parsed.minimum, parsed.maximum, level)
+            } else listOf("invalid-search", studyKey, selectedCode, secondCode, intersectionMode, minimumText, maximumText, levelName).joinToString("|")
+        }
+        FunctionAnalysisFamily.FUNCTION_STUDY -> {
+            val parsed = FunctionAnalysisFormValidation.interval(minimumText, maximumText).value
+            if (study != null && parsed != null && selectedSlot != null && selectedId != null)
+                FunctionAnalysisIdentity.study(study.analysisContextSnapshot(setOf(selectedId)), selectedId, parsed.minimum, parsed.maximum, level)
+            else listOf("invalid-study", studyKey, selectedCode, minimumText, maximumText, levelName).joinToString("|")
+        }
+        FunctionAnalysisFamily.DERIVATIVES, FunctionAnalysisFamily.TANGENT_NORMAL -> {
+            val x = FunctionAnalysisFormValidation.point(pointText)
+            if (study != null && x != null && selectedSlot != null && selectedId != null)
+                FunctionAnalysisIdentity.point(study.analysisContextSnapshot(setOf(selectedId)), selectedId, x, family == FunctionAnalysisFamily.TANGENT_NORMAL)
+            else listOf("invalid-point", studyKey, family.name, selectedCode, pointText).joinToString("|")
+        }
+    }
+    val pointIdentity = currentIdentityKey
+    LaunchedEffect(studyKey, currentIdentityKey) { onObserveAnalysis(studyKey, currentIdentityKey) }
+    LaunchedEffect(studyKey, family, selectedId, pointIdentity) {
+        if (study != null && (family == FunctionAnalysisFamily.DERIVATIVES || family == FunctionAnalysisFamily.TANGENT_NORMAL)) {
+            val x = FunctionAnalysisFormValidation.point(pointText)
+            if (x != null && selectedSlot != null && selectedId != null) onRunPoint(study, selectedId, x, family == FunctionAnalysisFamily.TANGENT_NORMAL)
+            else onInvalidateAnalysis()
+        }
     }
 
     Scaffold(containerColor = MaterialTheme.colorScheme.background) { scaffoldPadding ->
@@ -177,8 +228,7 @@ fun FunctionAnalysisScreen(
                                     val active = family == option
                                     FamilyButton(option, active, Modifier.weight(1f).testTag("analysis-family-${option.name}")) {
                                         family = option
-                                        demoMode = -1
-                                        statusText = null
+                                        onInvalidateAnalysis()
                                         minimumError = null
                                         maximumError = null
                                         pointError = null
@@ -203,78 +253,55 @@ fun FunctionAnalysisScreen(
                             FunctionAnalysisFamily.ROOTS_AND_INTERSECTIONS -> SearchForm(
                                 available, selectedCode, secondCode, intersectionMode,
                                 minimumText, maximumText, minimumError, maximumError, level,
-                                onSelectFirst = { selectedCode = it; demoMode = -1; statusText = null },
-                                onSelectSecond = { secondCode = it; demoMode = -1; statusText = null },
-                                onMode = { intersectionMode = it; demoMode = -1; statusText = null; minimumError = null; maximumError = null },
-                                onMinimum = { minimumText = it; minimumError = null; maximumError = null; demoMode = -1; statusText = null },
-                                onMaximum = { maximumText = it; minimumError = null; maximumError = null; demoMode = -1; statusText = null },
-                                onLevel = { levelName = it.name; demoMode = -1 },
+                                onSelectFirst = { selectedCode = it; onInvalidateAnalysis() },
+                                onSelectSecond = { secondCode = it; onInvalidateAnalysis() },
+                                onMode = { intersectionMode = it; onInvalidateAnalysis(); minimumError = null; maximumError = null },
+                                onMinimum = { minimumText = it; minimumError = null; maximumError = null; onInvalidateAnalysis() },
+                                onMaximum = { maximumText = it; minimumError = null; maximumError = null; onInvalidateAnalysis() },
+                                onLevel = { levelName = it.name; onInvalidateAnalysis() },
                                 onSearch = {
                                     minimumError = searchValidation.intervalErrors["x-min"]
                                     maximumError = searchValidation.intervalErrors["x-max"]
                                     if (searchValidation.isValid) {
-                                        demoMode = -1
-                                        statusText = "Formulaire valide. Le calcul réel sera raccordé en F4.5b."
-                                    } else statusText = searchValidation.selectionError
+                                        val parsed = searchValidation.interval!!
+                                        val first = selectedId
+                                        if (first != null) onRunSearch(study, first, selectedSecondId.takeIf { intersectionMode }, parsed.minimum, parsed.maximum, level)
+                                    }
                                 },
                                 validationMessage = searchValidation.selectionError,
                                 ready = searchValidation.isValid
                             )
                             FunctionAnalysisFamily.FUNCTION_STUDY -> FunctionStudyForm(
                                 available, selectedCode, minimumText, maximumText, minimumError, maximumError, level,
-                                onSelect = { selectedCode = it; demoMode = -1; statusText = null },
-                                onMinimum = { minimumText = it; minimumError = null; maximumError = null; demoMode = -1; statusText = null },
-                                onMaximum = { maximumText = it; minimumError = null; maximumError = null; demoMode = -1; statusText = null },
-                                onLevel = { levelName = it.name; demoMode = -1 },
+                                onSelect = { selectedCode = it; onInvalidateAnalysis() },
+                                onMinimum = { minimumText = it; minimumError = null; maximumError = null; onInvalidateAnalysis() },
+                                onMaximum = { maximumText = it; minimumError = null; maximumError = null; onInvalidateAnalysis() },
+                                onLevel = { levelName = it.name; onInvalidateAnalysis() },
                                 onAnalyze = {
                                     val validation = FunctionAnalysisFormValidation.interval(minimumText, maximumText)
                                     minimumError = validation.errors["x-min"]; maximumError = validation.errors["x-max"]
                                     if (validation.value != null && selectedSlot != null) {
-                                        demoMode = -1
-                                        statusText = "Formulaire valide. Le calcul réel sera raccordé en F4.5b."
+                                        selectedId?.let { onRunStudy(study, it, validation.value.minimum, validation.value.maximum, level) }
                                     }
                                 }, ready = selectedSlot != null
                             )
                             FunctionAnalysisFamily.DERIVATIVES -> PointForm(
                                 available, selectedCode, pointText, pointError, selectedSlot != null,
                                 tangent = false,
-                                onSelect = { selectedCode = it; demoMode = -1; statusText = null },
-                                onPoint = { pointText = it; pointError = if (FunctionAnalysisFormValidation.point(it) == null) "Saisissez un nombre fini." else null; demoMode = -1 }
+                                onSelect = { selectedCode = it; onInvalidateAnalysis() },
+                                onPoint = { pointText = it; pointError = if (FunctionAnalysisFormValidation.point(it) == null) "Saisissez un nombre fini." else null }
                             )
                             FunctionAnalysisFamily.TANGENT_NORMAL -> PointForm(
                                 available, selectedCode, pointText, pointError, selectedSlot != null,
                                 tangent = true,
-                                onSelect = { selectedCode = it; demoMode = -1; statusText = null },
-                                onPoint = { pointText = it; pointError = if (FunctionAnalysisFormValidation.point(it) == null) "Saisissez un nombre fini." else null; demoMode = -1 }
+                                onSelect = { selectedCode = it; onInvalidateAnalysis() },
+                                onPoint = { pointText = it; pointError = if (FunctionAnalysisFormValidation.point(it) == null) "Saisissez un nombre fini." else null }
                             )
                         }
                     }
                 }
 
-                statusText?.let { message -> item { StatusBanner(message) } }
-                if (BuildConfig.DEBUG && study != null) {
-                    item {
-                        DemoControls(
-                            family = family, selected = demoMode,
-                            onSelect = { demoMode = it; statusText = null }
-                        )
-                    }
-                    if (demoMode >= 0) {
-                        item { DemoLabel() }
-                        item {
-                            when (family) {
-                                FunctionAnalysisFamily.ROOTS_AND_INTERSECTIONS -> SearchDemoResult(demoMode, intersectionMode)
-                                FunctionAnalysisFamily.FUNCTION_STUDY -> FunctionStudyDemoResult(demoMode)
-                                FunctionAnalysisFamily.DERIVATIVES -> DerivativeDemoResult()
-                                FunctionAnalysisFamily.TANGENT_NORMAL -> TangentNormalDemoResult(onOpenGraph)
-                            }
-                        }
-                    } else if (statusText == null) {
-                        item { InfoCard("Aucun calcul réel n'a été lancé. Utilisez les exemples de démonstration pour valider la présentation.") }
-                    }
-                } else if (study != null) {
-                    item { InfoCard("Aucun résultat pour le moment. Lancez une analyse lorsque le moteur sera disponible.") }
-                }
+                item { AnalysisExecutionContent(analysisState, family, currentIdentityKey, onCancelAnalysis, onOpenGraph) }
             }
         }
     }
@@ -282,7 +309,7 @@ fun FunctionAnalysisScreen(
         AlertDialog(
             onDismissRequest = { showHelp = false },
             title = { Text("À propos des analyses") },
-            text = { Text("Choisissez une famille, une fonction validée et ses paramètres. Les résultats des exemples sont explicitement signalés comme démonstrations. L'exécution des moteurs et l'historique seront raccordés dans les sous-lots suivants.") },
+            text = { Text("Choisissez une famille d’analyse, une fonction validée et les paramètres de l’étude. Les recherches sur intervalle sont lancées à la demande ; les dérivées et tangentes sont actualisées automatiquement.") },
             confirmButton = { TextButton(onClick = { showHelp = false }) { Text("Compris") } }
         )
     }
@@ -300,6 +327,350 @@ private fun ContextSummary(study: FunctionStudy, parameters: Set<Char>) {
             } else Text("  •  Aucun paramètre utilisé", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
+}
+
+@Composable
+private fun AnalysisExecutionContent(
+    state: FunctionAnalysisUiState,
+    family: FunctionAnalysisFamily,
+    currentIdentityKey: String,
+    onCancel: () -> Unit,
+    onOpenGraph: () -> Unit
+) {
+    val request = when (state) {
+        is FunctionAnalysisUiState.Running -> state.request
+        is FunctionAnalysisUiState.Available -> state.request
+        is FunctionAnalysisUiState.Partial -> state.request
+        is FunctionAnalysisUiState.Stale -> state.request
+        else -> null
+    }
+    if (request != null && request.family() != family) return
+    val mismatched = request != null && request.identityKey != currentIdentityKey
+    if (mismatched) {
+        val previous = when (state) {
+            is FunctionAnalysisUiState.Available -> state.result
+            is FunctionAnalysisUiState.Partial -> state.result
+            is FunctionAnalysisUiState.Stale -> state.previousResult
+            else -> null
+        }
+        if (previous != null) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            InfoCard("Résultat obsolète : la demande ou le contexte de l’étude a changé. Relancez l’analyse.")
+            AnalysisPayloadContent(previous, request!!, partial = state is FunctionAnalysisUiState.Partial, stale = true, onOpenGraph = onOpenGraph)
+        } else InfoCard("Calcul précédent invalidé. Lancez l’analyse avec les paramètres courants.")
+        return
+    }
+    when (state) {
+        FunctionAnalysisUiState.NoResult, FunctionAnalysisUiState.Ready -> InfoCard("Aucun résultat pour le moment.")
+        is FunctionAnalysisUiState.InvalidForm -> InfoCard(state.fieldErrors.values.joinToString(" "))
+        is FunctionAnalysisUiState.Running -> SectionCard {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                Text(if (state.cancellationRequested) "Annulation demandée…" else "Calcul en cours…", modifier = Modifier.weight(1f))
+                TextButton(onClick = onCancel, enabled = !state.cancellationRequested) { Text("Annuler") }
+            }
+        }
+        FunctionAnalysisUiState.Cancelled -> InfoCard("Calcul annulé. Aucun résultat complet n’a été publié.")
+        is FunctionAnalysisUiState.TechnicalError -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            InfoCard(state.message)
+            state.diagnostic?.let { ExpandableSection("Détails") {
+                Text("Une erreur technique a interrompu le calcul. Vous pouvez réessayer ; aucun résultat n’a été publié comme actuel.", Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall)
+            } }
+        }
+        is FunctionAnalysisUiState.Stale -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            InfoCard("Résultat obsolète : les paramètres de l’étude ou la demande ont changé. Relancez l’analyse.")
+            AnalysisPayloadContent(state.previousResult, state.request, partial = false, stale = true, onOpenGraph = onOpenGraph)
+        }
+        is FunctionAnalysisUiState.Available -> AnalysisPayloadContent(state.result, state.request, partial = false, stale = false, onOpenGraph = onOpenGraph)
+        is FunctionAnalysisUiState.Partial -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            InfoCard("Résultat partiel : l’analyse n’a pas été menée à son terme.")
+            AnalysisPayloadContent(state.result, state.request, partial = true, stale = false, onOpenGraph = onOpenGraph)
+            if (state.diagnostics.isNotEmpty()) ExpandableSection("Diagnostics") { state.diagnostics.forEach { Text(it, Modifier.padding(horizontal = 12.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall) } }
+        }
+    }
+}
+
+private fun FunctionAnalysisRequest.family(): FunctionAnalysisFamily = when (this) {
+    is FunctionAnalysisRequest.Search -> FunctionAnalysisFamily.ROOTS_AND_INTERSECTIONS
+    is FunctionAnalysisRequest.FunctionStudy -> FunctionAnalysisFamily.FUNCTION_STUDY
+    is FunctionAnalysisRequest.DerivativesAt -> FunctionAnalysisFamily.DERIVATIVES
+    is FunctionAnalysisRequest.TangentNormalAt -> FunctionAnalysisFamily.TANGENT_NORMAL
+}
+
+@Composable
+private fun AnalysisPayloadContent(payload: FunctionAnalysisResultPayload, request: FunctionAnalysisRequest, partial: Boolean, stale: Boolean, onOpenGraph: () -> Unit) {
+    when (payload) {
+        is FunctionAnalysisResultPayload.Search -> SearchPayload(payload.result, null, partial)
+        is FunctionAnalysisResultPayload.Intersections -> SearchPayload(payload.result, payload.points, partial, payload.supplementalScalarEvaluations)
+        is FunctionAnalysisResultPayload.Study -> StudyPayload(payload.result)
+        is FunctionAnalysisResultPayload.Derivatives -> {
+            val x = (request as? FunctionAnalysisRequest.DerivativesAt)?.x ?: return
+            DerivativePayload(payload.result, x)
+        }
+        is FunctionAnalysisResultPayload.TangentNormal -> TangentPayload(payload.result, onOpenGraph)
+    }
+}
+
+@Composable
+private fun SearchPayload(result: com.example.calcstudiopro.domain.functions.analysis.RootSearchResult,
+                          intersections: List<FunctionAnalysisIntersectionResult>?, partial: Boolean,
+                          supplementalScalarEvaluations: Int = 0) {
+    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        SectionCard {
+            Text(if (intersections == null) "Racines détectées" else "Intersections détectées", fontWeight = FontWeight.SemiBold)
+            Text("${result.solutions.size} solution(s) validée(s) numériquement · ${result.interval.minimum.toUiNumber()} à ${result.interval.maximum.toUiNumber()}")
+            Text(if (partial || result.isPartial) "Recherche partielle · ${result.message}" else result.message,
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Aucune solution détectée ne constitue une preuve d’exhaustivité.", style = MaterialTheme.typography.labelSmall)
+            when (result.nonIsolatedSolutions) {
+                com.example.calcstudiopro.domain.functions.analysis.NonIsolatedSolutions.IDENTICALLY_ZERO_PROVEN -> Text("La fonction recherchée est identiquement nulle sur le domaine vérifié : les solutions ne sont pas isolées.", style = MaterialTheme.typography.bodySmall)
+                com.example.calcstudiopro.domain.functions.analysis.NonIsolatedSolutions.SUSPECTED -> Text("Des solutions non isolées sont suspectées. Les points échantillonnés ne sont pas présentés comme une liste d’intersections distinctes.", style = MaterialTheme.typography.bodySmall)
+                com.example.calcstudiopro.domain.functions.analysis.NonIsolatedSolutions.NOT_SUSPECTED -> Unit
+            }
+        }
+        if (result.solutions.isNotEmpty() && result.nonIsolatedSolutions == com.example.calcstudiopro.domain.functions.analysis.NonIsolatedSolutions.NOT_SUSPECTED) SectionCard {
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 380.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                items(result.solutions.size) { index ->
+                    val solution = result.solutions[index]
+                    val point = intersections?.firstOrNull { it.x.toBits() == solution.x.toBits() }
+                    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                        Text(if (point == null) "x = ${solution.x.toUiNumber()}" else "P${(index + 1).subscript()} = (${point.x.toUiNumber()} ; ${point.y?.toUiNumber() ?: "ordonnée indisponible"})",
+                            fontWeight = FontWeight.SemiBold)
+                        Text(if (point?.diagnostic != null) point.diagnostic else "Résidu : ${solution.residual.toUiNumber(8)} · validée numériquement",
+                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (index < result.solutions.lastIndex) HorizontalDivider()
+                }
+            }
+        }
+        if (result.uncertainCandidates.isNotEmpty() || result.unresolvedZones.isNotEmpty()) ExpandableSection("Candidats incertains et zones non résolues") {
+            result.uncertainCandidates.forEach { Text("Candidat x ≈ ${it.x.toUiNumber()} · résidu ${it.residual.toUiNumber(8)}", Modifier.padding(10.dp)) }
+            result.unresolvedZones.forEach { Text("[${it.interval.minimum.toUiNumber()} ; ${it.interval.maximum.toUiNumber()}] · ${it.reason}", Modifier.padding(horizontal = 10.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall) }
+        }
+        ExpandableSection("Diagnostics numériques") {
+            Text("${result.statistics.scalarEvaluations} évaluations · ${result.statistics.workUnitsConsumed}/${result.statistics.workBudget} unités · arrêt : ${result.stopReason.searchLabel()}", Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall)
+            if (supplementalScalarEvaluations > 0) Text("${supplementalScalarEvaluations} évaluations scalaires complémentaires pour vérifier les ordonnées des intersections.", Modifier.padding(horizontal = 12.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall)
+            result.rejectedCandidates.take(40).forEach { Text("Candidat rejeté sur [${it.interval.minimum.toUiNumber()} ; ${it.interval.maximum.toUiNumber()}] : ${it.reason}", Modifier.padding(horizontal = 12.dp, vertical = 3.dp), style = MaterialTheme.typography.bodySmall) }
+        }
+    }
+}
+
+@Composable
+private fun StudyPayload(result: com.example.calcstudiopro.domain.functions.analysis.FunctionNumericalStudyResult) {
+    val points = result.points.sortedBy { it.x }
+    val tables = FunctionAnalysisStudyTableBuilder.build(result, Double::toUiNumber)
+    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        SectionCard {
+            Text("Synthèse", fontWeight = FontWeight.SemiBold)
+            Text("Étude numérique sur [${result.interval.minimum.toUiNumber()} ; ${result.interval.maximum.toUiNumber()}] · ${result.stopReason.userLabel()}")
+            Text("Meilleure valeur minimale observée : ${result.globalMinimum.value?.toUiNumber() ?: "indisponible"} ${result.globalMinimum.x?.let { "en x=${it.toUiNumber()}" }.orEmpty()}")
+            Text("Meilleure valeur maximale observée : ${result.globalMaximum.value?.toUiNumber() ?: "indisponible"} ${result.globalMaximum.x?.let { "en x=${it.toUiNumber()}" }.orEmpty()}")
+            if (result.globalMinimum.kind == com.example.calcstudiopro.domain.functions.analysis.GlobalConclusionKind.ESTABLISHED_GLOBAL) Text("Minimum global établi sur l’intervalle étudié : ${result.globalMinimum.value?.toUiNumber()}")
+            if (result.globalMaximum.kind == com.example.calcstudiopro.domain.functions.analysis.GlobalConclusionKind.ESTABLISHED_GLOBAL) Text("Maximum global établi sur l’intervalle étudié : ${result.globalMaximum.value?.toUiNumber()}")
+            Text("Les classifications sont numériques et limitées à l’intervalle étudié.", style = MaterialTheme.typography.labelSmall)
+        }
+        ExpandableSection("Extrema locaux") { points.filter { it.kind != com.example.calcstudiopro.domain.functions.analysis.StudyPointKind.INTERVAL_ENDPOINT }.forEach { Text("${it.kind.userLabel()} · (${it.x.toUiNumber()} ; ${it.functionValue.value?.toUiNumber() ?: it.functionValue.status.userLabel()}) · ${it.position.userLabel()} · ${it.confidence.userLabel()}", Modifier.padding(8.dp)) } }
+        ExpandableSection("Extrema globaux et meilleures valeurs observées") {
+            Text("Minimum : ${result.globalMinimum.kind.userLabel()} · ${result.globalMinimum.value?.toUiNumber() ?: "indisponible"} ${result.globalMinimum.x?.let { "en x=${it.toUiNumber()}" }.orEmpty()}", Modifier.padding(8.dp))
+            Text("Maximum : ${result.globalMaximum.kind.userLabel()} · ${result.globalMaximum.value?.toUiNumber() ?: "indisponible"} ${result.globalMaximum.x?.let { "en x=${it.toUiNumber()}" }.orEmpty()}", Modifier.padding(8.dp))
+        }
+        ExpandableSection("Tableau de variations") { MathStudyTable("f′(x)", tables.variation, "Classements issus de l’étude numérique.", "analysis-variation-table-real") }
+        ExpandableSection("Convexité et concavité") { MathStudyTable("f″(x)", tables.curvature, "Inflexion* : détectée numériquement à partir d’indices échantillonnés.", "analysis-curvature-table-real") }
+        ExpandableSection("Points d’inflexion") { if (result.inflections.isEmpty()) Text("Aucun point d’inflexion détecté.", Modifier.padding(10.dp)) else result.inflections.forEach { Text("x=${it.x.toUiNumber()} · ${it.kind.userLabel()} · ${it.confidence.userLabel()}", Modifier.padding(8.dp)) } }
+        ExpandableSection("Domaine et singularités") {
+            Text("Composantes observées :", Modifier.padding(8.dp), fontWeight = FontWeight.SemiBold)
+            result.domainComponentsObserved.forEach { Text("[${it.minimum.toUiNumber()} ; ${it.maximum.toUiNumber()}]", Modifier.padding(horizontal = 10.dp, vertical = 2.dp)) }
+            result.domainBoundaries.forEach { Text("x=${it.x.toUiNumber()} · ${it.kind.userLabel()} · ${it.diagnostic}", Modifier.padding(8.dp)) }
+            result.uncertainDomainZones.forEach { Text("Domaine incertain sur [${it.interval.minimum.toUiNumber()} ; ${it.interval.maximum.toUiNumber()}]", Modifier.padding(8.dp)) }
+        }
+        ExpandableSection("Diagnostics numériques") {
+            Text("${result.statistics.totalWorkUnits}/${result.statistics.budget} unités · ${result.statistics.directEvaluations} évaluations directes", Modifier.padding(8.dp))
+            result.diagnostics.forEach { Text(it, Modifier.padding(horizontal = 10.dp, vertical = 3.dp), style = MaterialTheme.typography.bodySmall) }
+            result.unresolvedAnalysisZones.forEach { Text("Zone indéterminée [${it.interval.minimum.toUiNumber()} ; ${it.interval.maximum.toUiNumber()}] · ${it.reason}", Modifier.padding(8.dp), style = MaterialTheme.typography.bodySmall) }
+            result.derivativeZeroRegions.forEach { Text("Plateau de f${if (it.order == com.example.calcstudiopro.domain.functions.analysis.DifferentiatedOrder.FIRST) "′" else "″"} observé sur [${it.interval.minimum.toUiNumber()} ; ${it.interval.maximum.toUiNumber()}] · ${it.confidence.userLabel()}", Modifier.padding(8.dp), style = MaterialTheme.typography.bodySmall) }
+        }
+    }
+}
+
+private fun Int.subscript(): String = toString().map { "₀₁₂₃₄₅₆₇₈₉"[it.digitToInt()] }.joinToString("")
+
+@Composable
+private fun DerivativePayload(result: com.example.calcstudiopro.domain.functions.DifferentiatedExpressionEvaluation, x: Double) {
+    val values = listOf(
+        FunctionAnalysisDisplayedValue("f(${x.toUiNumber()})", (result.value as? com.example.calcstudiopro.domain.functions.ExpressionEvaluation.Success)?.value?.toUiNumber(), result.value.toUiStatus(), (result.value as? com.example.calcstudiopro.domain.functions.ExpressionEvaluation.Failure)?.error?.let { it.userLabel() }),
+        FunctionAnalysisDisplayedValue("f′(${x.toUiNumber()})", (result.firstDerivative as? DerivativeEvaluation.Value)?.value?.toUiNumber(), result.firstDerivative.toUiStatus(), (result.firstDerivative as? DerivativeEvaluation.Failure)?.reason?.userLabel()),
+        FunctionAnalysisDisplayedValue("f″(${x.toUiNumber()})", (result.secondDerivative as? DerivativeEvaluation.Value)?.value?.toUiNumber(), result.secondDerivative.toUiStatus(), (result.secondDerivative as? DerivativeEvaluation.Failure)?.reason?.userLabel())
+    )
+    SectionCard {
+        Text("Résultats en x = ${x.toUiNumber()}", fontWeight = FontWeight.SemiBold)
+        values.forEach { DerivativeDemoValueRow(it) }
+        ExpandableSection("Diagnostics et statuts détaillés") {
+            values.filter { it.diagnostic != null }.forEach { Text("${it.label} : ${it.diagnostic}", Modifier.padding(8.dp), style = MaterialTheme.typography.bodySmall) }
+            result.valueDiagnostic?.let { Text("Valeur : ${it.userLabel()}", Modifier.padding(8.dp), style = MaterialTheme.typography.bodySmall) }
+        }
+    }
+}
+
+private fun com.example.calcstudiopro.domain.functions.ExpressionEvaluation.toUiStatus() = when (this) {
+    is com.example.calcstudiopro.domain.functions.ExpressionEvaluation.Success -> FunctionAnalysisValueStatus.VALID
+    is com.example.calcstudiopro.domain.functions.ExpressionEvaluation.Failure -> when (error) {
+        is com.example.calcstudiopro.domain.functions.MathExpressionError.Domain -> FunctionAnalysisValueStatus.UNDEFINED
+        is com.example.calcstudiopro.domain.functions.MathExpressionError.NonFiniteResult -> FunctionAnalysisValueStatus.NON_FINITE
+        else -> FunctionAnalysisValueStatus.UNSUPPORTED
+    }
+}
+
+private fun com.example.calcstudiopro.domain.functions.MathExpressionError.userLabel(): String = when (this) {
+    is com.example.calcstudiopro.domain.functions.MathExpressionError.Domain -> "La fonction n’est pas définie au point étudié. $detail"
+    is com.example.calcstudiopro.domain.functions.MathExpressionError.NonFiniteResult -> "La valeur n’est pas représentable par un nombre fini."
+    is com.example.calcstudiopro.domain.functions.MathExpressionError.Syntax -> "L’expression validée n’a pas pu être évaluée."
+    is com.example.calcstudiopro.domain.functions.MathExpressionError.MissingParenthesis -> "L’expression validée n’a pas pu être évaluée."
+    is com.example.calcstudiopro.domain.functions.MathExpressionError.UnknownFunction -> "Une fonction de l’expression n’est pas prise en charge."
+    is com.example.calcstudiopro.domain.functions.MathExpressionError.ArgumentCount -> "Le nombre d’arguments de l’expression n’est pas valide."
+    is com.example.calcstudiopro.domain.functions.MathExpressionError.InvalidVariable -> "Une variable de l’expression n’est pas disponible."
+}
+
+private fun DerivativeEvaluation.toUiStatus() = when (this) {
+    is DerivativeEvaluation.Value -> FunctionAnalysisValueStatus.VALID
+    is DerivativeEvaluation.Failure -> when (reason) {
+        is com.example.calcstudiopro.domain.functions.DerivativeFailure.FunctionOutOfDomain,
+        is com.example.calcstudiopro.domain.functions.DerivativeFailure.NotDefined -> FunctionAnalysisValueStatus.UNDEFINED
+        is com.example.calcstudiopro.domain.functions.DerivativeFailure.Indeterminate -> FunctionAnalysisValueStatus.INDETERMINATE
+        is com.example.calcstudiopro.domain.functions.DerivativeFailure.Unsupported -> FunctionAnalysisValueStatus.UNSUPPORTED
+        is com.example.calcstudiopro.domain.functions.DerivativeFailure.NumericallyUnstable -> FunctionAnalysisValueStatus.UNSTABLE
+        is com.example.calcstudiopro.domain.functions.DerivativeFailure.NonFinite -> FunctionAnalysisValueStatus.NON_FINITE
+    }
+}
+
+private fun com.example.calcstudiopro.domain.functions.DerivativeFailure.userLabel(): String = when (this) {
+    is com.example.calcstudiopro.domain.functions.DerivativeFailure.FunctionOutOfDomain -> "La fonction n’est pas définie au point étudié."
+    is com.example.calcstudiopro.domain.functions.DerivativeFailure.NotDefined -> "La dérivée n’est pas définie au point étudié."
+    is com.example.calcstudiopro.domain.functions.DerivativeFailure.Indeterminate -> "Le moteur ne peut pas conclure pour cette dérivée."
+    is com.example.calcstudiopro.domain.functions.DerivativeFailure.Unsupported -> "Cette opération n’est pas prise en charge pour la dérivation."
+    is com.example.calcstudiopro.domain.functions.DerivativeFailure.NumericallyUnstable -> "Le calcul est numériquement instable à ce point."
+    is com.example.calcstudiopro.domain.functions.DerivativeFailure.NonFinite -> "La dérivée ne donne pas de valeur finie."
+}
+
+@Composable
+private fun TangentPayload(result: com.example.calcstudiopro.domain.functions.analysis.TangentNormalResult, onOpenGraph: () -> Unit) {
+    SectionCard {
+        Text("Tangente et normale", fontWeight = FontWeight.SemiBold)
+        result.contactPoint?.let { ResultLine("Point de contact", "(${it.x.toUiNumber()} ; ${it.y.toUiNumber()})") }
+        ResultLine("Dérivée", result.derivativeStatus.userLabel())
+        LineResult("Tangente", result.tangent.equation, result.tangent.slope, result.tangent.availability.userLabel(), result.tangent.slopeIntercept)
+        LineResult("Normale", result.normal.equation, result.normal.slope, result.normal.availability.userLabel(), result.normal.slopeIntercept)
+        result.warnings.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        OutlinedButton(onClick = onOpenGraph, enabled = false, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.ShowChart, null); Spacer(Modifier.width(8.dp)); Text("Visualisation graphique dans F4.6") }
+    }
+}
+
+@Composable
+private fun LineResult(label: String, equation: com.example.calcstudiopro.domain.functions.analysis.LineEquation?, slope: Double?, status: String,
+                       slopeIntercept: com.example.calcstudiopro.domain.functions.analysis.LineEquation.SlopeIntercept? = null) {
+    val display = if (slopeIntercept != null) {
+        "y = ${slopeIntercept.slope.toUiNumber()}x ${if (slopeIntercept.intercept < 0) "−" else "+"} ${kotlin.math.abs(slopeIntercept.intercept).toUiNumber()}"
+    } else when (equation) {
+        is com.example.calcstudiopro.domain.functions.analysis.LineEquation.Horizontal -> "y = ${equation.y.toUiNumber()}"
+        is com.example.calcstudiopro.domain.functions.analysis.LineEquation.Vertical -> "x = ${equation.x.toUiNumber()}"
+        is com.example.calcstudiopro.domain.functions.analysis.LineEquation.SlopeIntercept -> "y = ${equation.slope.toUiNumber()}x ${if (equation.intercept < 0) "−" else "+"} ${kotlin.math.abs(equation.intercept).toUiNumber()}"
+        is com.example.calcstudiopro.domain.functions.analysis.LineEquation.PointDirection -> "(${equation.point.x.toUiNumber()} ; ${equation.point.y.toUiNumber()}) + t(${equation.dx.toUiNumber()} ; ${equation.dy.toUiNumber()})"
+        null -> status
+    }
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        ResultLine(label, display, if (equation == null) status else null)
+        if (slope != null) Text("Pente : ${slope.toUiNumber()}", Modifier.padding(start = 10.dp), style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+private fun com.example.calcstudiopro.domain.functions.analysis.TangentDerivativeStatus.userLabel() = when (this) {
+    com.example.calcstudiopro.domain.functions.analysis.TangentDerivativeStatus.VALID -> "valide"
+    com.example.calcstudiopro.domain.functions.analysis.TangentDerivativeStatus.FUNCTION_OUT_OF_DOMAIN -> "fonction non définie"
+    com.example.calcstudiopro.domain.functions.analysis.TangentDerivativeStatus.FUNCTION_NON_FINITE,
+    com.example.calcstudiopro.domain.functions.analysis.TangentDerivativeStatus.NON_FINITE -> "valeur non finie"
+    com.example.calcstudiopro.domain.functions.analysis.TangentDerivativeStatus.NOT_DEFINED -> "non définie"
+    com.example.calcstudiopro.domain.functions.analysis.TangentDerivativeStatus.INDETERMINATE,
+    com.example.calcstudiopro.domain.functions.analysis.TangentDerivativeStatus.UNAVAILABLE -> "indéterminée"
+    com.example.calcstudiopro.domain.functions.analysis.TangentDerivativeStatus.UNSUPPORTED -> "non prise en charge"
+    com.example.calcstudiopro.domain.functions.analysis.TangentDerivativeStatus.NUMERICALLY_UNSTABLE -> "numériquement instable"
+}
+
+private fun com.example.calcstudiopro.domain.functions.analysis.LineAvailability.userLabel() = when (this) {
+    com.example.calcstudiopro.domain.functions.analysis.LineAvailability.AVAILABLE -> "disponible"
+    com.example.calcstudiopro.domain.functions.analysis.LineAvailability.NOT_DEFINED -> "non définie"
+    com.example.calcstudiopro.domain.functions.analysis.LineAvailability.INDETERMINATE -> "indéterminée"
+    com.example.calcstudiopro.domain.functions.analysis.LineAvailability.UNSUPPORTED -> "non prise en charge"
+    com.example.calcstudiopro.domain.functions.analysis.LineAvailability.NUMERICALLY_UNSTABLE -> "numériquement instable"
+    com.example.calcstudiopro.domain.functions.analysis.LineAvailability.NON_FINITE -> "non finie"
+}
+
+private fun com.example.calcstudiopro.domain.functions.analysis.StudyStopReason.userLabel() = when (this) {
+    com.example.calcstudiopro.domain.functions.analysis.StudyStopReason.COMPLETED_NUMERICALLY -> "terminée numériquement"
+    com.example.calcstudiopro.domain.functions.analysis.StudyStopReason.PARTIAL -> "partielle"
+    com.example.calcstudiopro.domain.functions.analysis.StudyStopReason.BUDGET_EXHAUSTED -> "budget atteint"
+    com.example.calcstudiopro.domain.functions.analysis.StudyStopReason.CANCELLED -> "annulée"
+}
+
+private fun com.example.calcstudiopro.domain.functions.analysis.SearchStopReason.searchLabel() = when (this) {
+    com.example.calcstudiopro.domain.functions.analysis.SearchStopReason.COMPLETED_NUMERICALLY -> "terminée numériquement"
+    com.example.calcstudiopro.domain.functions.analysis.SearchStopReason.BUDGET_EXHAUSTED -> "budget atteint"
+    com.example.calcstudiopro.domain.functions.analysis.SearchStopReason.ITERATION_LIMIT_REACHED -> "limite d’itérations atteinte"
+    com.example.calcstudiopro.domain.functions.analysis.SearchStopReason.CANCELLED -> "annulée"
+    com.example.calcstudiopro.domain.functions.analysis.SearchStopReason.RESULT_LIMIT_REACHED -> "limite de résultats atteinte"
+    com.example.calcstudiopro.domain.functions.analysis.SearchStopReason.DOMAIN_UNEXPLOITABLE -> "domaine inexploitable"
+}
+
+private fun com.example.calcstudiopro.domain.functions.analysis.StudyPointKind.userLabel() = when (this) {
+    com.example.calcstudiopro.domain.functions.analysis.StudyPointKind.LOCAL_MINIMUM -> "Minimum local"
+    com.example.calcstudiopro.domain.functions.analysis.StudyPointKind.LOCAL_MAXIMUM -> "Maximum local"
+    com.example.calcstudiopro.domain.functions.analysis.StudyPointKind.STATIONARY_NO_EXTREMUM -> "Stationnaire sans extremum"
+    com.example.calcstudiopro.domain.functions.analysis.StudyPointKind.NON_DIFFERENTIABLE_CANDIDATE -> "Candidat non dérivable"
+    com.example.calcstudiopro.domain.functions.analysis.StudyPointKind.DOMAIN_BOUNDARY -> "Frontière du domaine"
+    com.example.calcstudiopro.domain.functions.analysis.StudyPointKind.INTERVAL_ENDPOINT -> "Borne d’étude"
+    com.example.calcstudiopro.domain.functions.analysis.StudyPointKind.INDETERMINATE -> "Candidat incertain"
+}
+
+private fun com.example.calcstudiopro.domain.functions.analysis.ExtremaPosition.userLabel() = when (this) {
+    com.example.calcstudiopro.domain.functions.analysis.ExtremaPosition.INTERIOR -> "intérieur"
+    com.example.calcstudiopro.domain.functions.analysis.ExtremaPosition.INTERVAL_BOUNDARY -> "borne de recherche"
+    com.example.calcstudiopro.domain.functions.analysis.ExtremaPosition.DOMAIN_BOUNDARY -> "frontière du domaine"
+}
+
+private fun com.example.calcstudiopro.domain.functions.analysis.DomainBoundaryKind.userLabel() = when (this) {
+    com.example.calcstudiopro.domain.functions.analysis.DomainBoundaryKind.INCLUDED -> "frontière incluse"
+    com.example.calcstudiopro.domain.functions.analysis.DomainBoundaryKind.EXCLUDED -> "frontière exclue"
+    com.example.calcstudiopro.domain.functions.analysis.DomainBoundaryKind.DISCONTINUITY -> "discontinuité"
+    com.example.calcstudiopro.domain.functions.analysis.DomainBoundaryKind.UNCERTAIN -> "frontière incertaine"
+}
+
+private fun com.example.calcstudiopro.domain.functions.analysis.GlobalConclusionKind.userLabel() = when (this) {
+    com.example.calcstudiopro.domain.functions.analysis.GlobalConclusionKind.ESTABLISHED_GLOBAL -> "global établi sur l’intervalle"
+    com.example.calcstudiopro.domain.functions.analysis.GlobalConclusionKind.BEST_OBSERVED -> "meilleure valeur observée"
+    com.example.calcstudiopro.domain.functions.analysis.GlobalConclusionKind.INDETERMINATE -> "conclusion indéterminée"
+}
+
+private fun com.example.calcstudiopro.domain.functions.analysis.InflectionKind.userLabel() = when (this) {
+    com.example.calcstudiopro.domain.functions.analysis.InflectionKind.HORIZONTAL_TANGENT -> "inflexion à tangente horizontale"
+    com.example.calcstudiopro.domain.functions.analysis.InflectionKind.NON_HORIZONTAL_TANGENT -> "inflexion"
+    com.example.calcstudiopro.domain.functions.analysis.InflectionKind.FIRST_DERIVATIVE_UNDEFINED -> "inflexion avec dérivée première non définie"
+    com.example.calcstudiopro.domain.functions.analysis.InflectionKind.INDETERMINATE -> "inflexion indéterminée"
+}
+
+private fun com.example.calcstudiopro.domain.functions.analysis.StudyConfidence.userLabel() = when (this) {
+    com.example.calcstudiopro.domain.functions.analysis.StudyConfidence.SAMPLED_EVIDENCE -> "indice numérique"
+    com.example.calcstudiopro.domain.functions.analysis.StudyConfidence.INDETERMINATE -> "incertain"
+    com.example.calcstudiopro.domain.functions.analysis.StudyConfidence.STRUCTURALLY_ESTABLISHED -> "établi"
+}
+
+private fun com.example.calcstudiopro.domain.functions.analysis.StudyValueStatus.userLabel() = when (this) {
+    com.example.calcstudiopro.domain.functions.analysis.StudyValueStatus.FINITE -> "finie"
+    com.example.calcstudiopro.domain.functions.analysis.StudyValueStatus.OUT_OF_DOMAIN -> "hors domaine"
+    com.example.calcstudiopro.domain.functions.analysis.StudyValueStatus.NON_FINITE -> "non finie"
+    com.example.calcstudiopro.domain.functions.analysis.StudyValueStatus.EVALUATION_ERROR -> "erreur d’évaluation"
+    com.example.calcstudiopro.domain.functions.analysis.StudyValueStatus.DERIVATIVE_NOT_DEFINED -> "dérivée non définie"
+    com.example.calcstudiopro.domain.functions.analysis.StudyValueStatus.DERIVATIVE_INDETERMINATE -> "dérivée indéterminée"
+    com.example.calcstudiopro.domain.functions.analysis.StudyValueStatus.DERIVATIVE_UNSUPPORTED -> "dérivée non prise en charge"
+    com.example.calcstudiopro.domain.functions.analysis.StudyValueStatus.DERIVATIVE_NUMERICALLY_UNSTABLE -> "dérivée instable"
+    com.example.calcstudiopro.domain.functions.analysis.StudyValueStatus.DERIVATIVE_NON_FINITE -> "dérivée non finie"
+    com.example.calcstudiopro.domain.functions.analysis.StudyValueStatus.UNAVAILABLE -> "indisponible"
 }
 
 @Composable
@@ -379,16 +750,10 @@ private fun PointForm(
             isError = pointError != null, supportingText = pointError?.let { { Text(it) } },
             modifier = Modifier.fillMaxWidth().testTag("analysis-point")
         )
-        Text(
-            if (tangent) "Mise à jour à chaque abscisse valide · moteur raccordé en F4.5b"
-            else "Calcul ponctuel automatique à chaque abscisse valide · moteur raccordé en F4.5b",
-            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall
-        )
         if (pointError == null && FunctionAnalysisFormValidation.point(point) != null && ready) {
-            Text("Abscisse valide · prêt pour l'actualisation automatique", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
+            Text("Actualisation automatique", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
         }
         if (available.isEmpty()) Text("Aucune fonction validée et compilable.", color = MaterialTheme.colorScheme.error)
-        if (!tangent) Text("Niveau de recherche sans objet pour une analyse ponctuelle.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -716,12 +1081,12 @@ private fun MathStudyTable(derivativeLabel: String, columns: List<FunctionAnalys
                             val text = when (column.kind) {
                                 FunctionAnalysisMathColumnKind.POINT -> when (rowIndex) {
                                     0 -> column.xLabel
-                                    1 -> column.derivative
+                                    1 -> if (derivativeLabel == "f″(x)") column.secondDerivative.ifBlank { column.derivative } else column.derivative
                                     else -> if (derivativeLabel == "f″(x)") column.curvature else column.functionValue
                                 }
                                 FunctionAnalysisMathColumnKind.INTERVAL -> when (rowIndex) {
                                     0 -> ""
-                                    1 -> column.derivative
+                                    1 -> if (derivativeLabel == "f″(x)") column.secondDerivative.ifBlank { column.derivative } else column.derivative
                                     else -> if (derivativeLabel == "f″(x)") column.curvature else column.variation
                                 }
                                 FunctionAnalysisMathColumnKind.DOMAIN_BREAK -> when (rowIndex) {
@@ -736,7 +1101,18 @@ private fun MathStudyTable(derivativeLabel: String, columns: List<FunctionAnalys
                                 Modifier.width(columnWidths[index]).heightIn(min = 42.dp)
                                     .background(bg)
                                     .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
-                                    .then(if (column.kind == FunctionAnalysisMathColumnKind.DOMAIN_BREAK) Modifier.semantics { contentDescription = column.accessibleStatus ?: "Rupture du domaine" } else Modifier),
+                                    .semantics(mergeDescendants = true) { }
+                                    .then(when {
+                                        testTag == null -> Modifier
+                                        derivativeLabel == "f″(x)" && rowIndex == 2 && column.kind == FunctionAnalysisMathColumnKind.INTERVAL -> Modifier.testTag("analysis-curvature-interval-label")
+                                        derivativeLabel == "f″(x)" && rowIndex == 2 && column.pointClassification == FunctionAnalysisPointClassification.INFLECTION -> Modifier.testTag("analysis-curvature-inflection")
+                                        else -> Modifier.testTag("$testTag-cell-$rowIndex-$index")
+                                    })
+                                    .then(when {
+                                        column.kind == FunctionAnalysisMathColumnKind.DOMAIN_BREAK -> Modifier.semantics { contentDescription = column.accessibleStatus ?: "Rupture du domaine" }
+                                        column.pointClassification == FunctionAnalysisPointClassification.INFLECTION -> Modifier.semantics { contentDescription = column.accessibleStatus ?: "Point d’inflexion détecté" }
+                                        else -> Modifier
+                                    }),
                                 contentAlignment = Alignment.Center
                             ) {
                                 if (text.isNotEmpty()) Text(
@@ -926,7 +1302,7 @@ private fun Double.toUiNumber(): String {
     val absValue = kotlin.math.abs(this)
     if (absValue != 0.0 && (absValue >= 1e9 || absValue < 1e-6)) return String.format(Locale.FRANCE, "%.5e", this)
     val formatter = NumberFormat.getNumberInstance(Locale.FRANCE).apply { maximumFractionDigits = 8; minimumFractionDigits = 0; isGroupingUsed = false }
-    return formatter.format(this)
+    return formatter.format(this).replace('-', '−')
 }
 
 private fun Double.toUiNumber(decimals: Int): String = NumberFormat.getNumberInstance(Locale.FRANCE).apply {

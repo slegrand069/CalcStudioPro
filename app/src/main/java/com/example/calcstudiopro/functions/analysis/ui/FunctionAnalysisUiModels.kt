@@ -1,6 +1,7 @@
 package com.example.calcstudiopro.functions.analysis.ui
 
 import com.example.calcstudiopro.domain.functions.FunctionAngleMode
+import com.example.calcstudiopro.domain.functions.CompiledMathExpression
 import com.example.calcstudiopro.domain.functions.DifferentiatedExpressionEvaluation
 import com.example.calcstudiopro.domain.functions.analysis.FunctionNumericalStudyResult
 import com.example.calcstudiopro.domain.functions.analysis.RootSearchLevel
@@ -34,10 +35,11 @@ class FunctionAnalysisRequestIdGenerator(initialValue: Long = 0L) {
 data class FunctionAnalysisInputSnapshot(
     val slotId: FunctionSlotId,
     val validatedExpression: String,
-    val colorArgb: Long
+    val colorArgb: Long,
+    val compiledExpression: CompiledMathExpression
 )
 
-/** Immutable math context for future F4.5b requests; no result or compiled AST is copied here. */
+/** Immutable context snapshot; compiled ASTs are immutable and are shared without reparsing. */
 class FunctionAnalysisContextSnapshot(
     val studyId: String,
     functions: List<FunctionAnalysisInputSnapshot>,
@@ -49,19 +51,24 @@ class FunctionAnalysisContextSnapshot(
     val parameters: Map<Char, Double> = Collections.unmodifiableMap(parameters.toMap())
 }
 
-/** Captures validated selected expressions and only the parameters they actually reference. */
+/** Captures only validated, compiled expressions and the parameters they actually reference. */
 fun FunctionStudy.analysisContextSnapshot(slotIds: Set<FunctionSlotId>): FunctionAnalysisContextSnapshot {
     val selected = FunctionSlotId.ordered.filter { it in slotIds }.mapNotNull { slotId ->
         val slot = slot(slotId)
-        slot.validatedExpression?.takeIf(String::isNotBlank)?.let {
-            FunctionAnalysisInputSnapshot(slotId, it, slot.color.argb)
+        val source = slot.validatedExpression?.takeIf(String::isNotBlank)
+        val compiled = slot.compiledExpression
+        if (source != null && compiled != null) {
+            FunctionAnalysisInputSnapshot(slotId, source, slot.color.argb, compiled)
+        } else {
+            null
         }
     }
-    val usedParameters = selected.flatMap { slot(it.slotId).usedParameters }.toSortedSet()
+    val usedParameters = selected.flatMap { it.compiledExpression.metadata.parameterDependencies }.toSortedSet()
     val parameterSnapshot = usedParameters.associateWith { parameters.values[it] ?: 1.0 }
+    val usesAngleMode = selected.any { it.compiledExpression.metadata.dependsOnAngleMode }
     val tokenParts = buildList {
         add(id.toString())
-        add(angleMode.name)
+        if (usesAngleMode) add(angleMode.name)
         selected.forEach { add("${it.slotId.code}:${it.validatedExpression}") }
         parameterSnapshot.forEach { (name, value) -> add("$name=$value") }
     }
@@ -71,9 +78,21 @@ fun FunctionStudy.analysisContextSnapshot(slotIds: Set<FunctionSlotId>): Functio
 fun FunctionAnalysisContextSnapshot.matchesCurrent(study: FunctionStudy, selectedSlots: Set<FunctionSlotId>): Boolean =
     identityToken == study.analysisContextSnapshot(selectedSlots).identityToken
 
+object FunctionAnalysisIdentity {
+    fun search(context: FunctionAnalysisContextSnapshot, first: FunctionSlotId, second: FunctionSlotId?, minimum: Double, maximum: Double, level: RootSearchLevel): String =
+        listOf("search", context.identityToken, first.code, second?.code.orEmpty(), minimum.toBits(), maximum.toBits(), level.name).joinToString("|")
+
+    fun study(context: FunctionAnalysisContextSnapshot, slot: FunctionSlotId, minimum: Double, maximum: Double, level: RootSearchLevel): String =
+        listOf("study", context.identityToken, slot.code, minimum.toBits(), maximum.toBits(), level.name).joinToString("|")
+
+    fun point(context: FunctionAnalysisContextSnapshot, slot: FunctionSlotId, x: Double, tangent: Boolean): String =
+        listOf(if (tangent) "tangent" else "derivatives", context.identityToken, slot.code, x.toBits()).joinToString("|")
+}
+
 sealed interface FunctionAnalysisRequest {
     val requestId: FunctionAnalysisRequestId
     val context: FunctionAnalysisContextSnapshot
+    val identityKey: String
     data class Search(
         override val requestId: FunctionAnalysisRequestId,
         override val context: FunctionAnalysisContextSnapshot,
@@ -81,7 +100,8 @@ sealed interface FunctionAnalysisRequest {
         val secondSlot: FunctionSlotId? = null,
         val minimumX: Double,
         val maximumX: Double,
-        val level: RootSearchLevel
+        val level: RootSearchLevel,
+        override val identityKey: String
     ) : FunctionAnalysisRequest
     data class FunctionStudy(
         override val requestId: FunctionAnalysisRequestId,
@@ -89,19 +109,22 @@ sealed interface FunctionAnalysisRequest {
         val slot: FunctionSlotId,
         val minimumX: Double,
         val maximumX: Double,
-        val level: RootSearchLevel
+        val level: RootSearchLevel,
+        override val identityKey: String
     ) : FunctionAnalysisRequest
     data class DerivativesAt(
         override val requestId: FunctionAnalysisRequestId,
         override val context: FunctionAnalysisContextSnapshot,
         val slot: FunctionSlotId,
-        val x: Double
+        val x: Double,
+        override val identityKey: String
     ) : FunctionAnalysisRequest
     data class TangentNormalAt(
         override val requestId: FunctionAnalysisRequestId,
         override val context: FunctionAnalysisContextSnapshot,
         val slot: FunctionSlotId,
-        val x: Double
+        val x: Double,
+        override val identityKey: String
     ) : FunctionAnalysisRequest
 }
 
@@ -114,15 +137,27 @@ sealed interface FunctionAnalysisUiState {
     data class Available(val request: FunctionAnalysisRequest, val result: FunctionAnalysisResultPayload) : FunctionAnalysisUiState
     data class Partial(val request: FunctionAnalysisRequest, val result: FunctionAnalysisResultPayload, val diagnostics: List<String>) : FunctionAnalysisUiState
     data class Stale(val request: FunctionAnalysisRequest, val previousResult: FunctionAnalysisResultPayload) : FunctionAnalysisUiState
-    data class TechnicalError(val message: String) : FunctionAnalysisUiState
+    data class TechnicalError(val message: String, val diagnostic: String? = null) : FunctionAnalysisUiState
 }
 
 sealed interface FunctionAnalysisResultPayload {
     data class Search(val result: RootSearchResult) : FunctionAnalysisResultPayload
+data class Intersections(
+        val result: RootSearchResult,
+        val points: List<FunctionAnalysisIntersectionResult>,
+        val supplementalScalarEvaluations: Int
+    ) : FunctionAnalysisResultPayload
     data class Study(val result: FunctionNumericalStudyResult) : FunctionAnalysisResultPayload
     data class Derivatives(val result: DifferentiatedExpressionEvaluation) : FunctionAnalysisResultPayload
     data class TangentNormal(val result: TangentNormalResult) : FunctionAnalysisResultPayload
 }
+
+data class FunctionAnalysisIntersectionResult(
+    val x: Double,
+    val y: Double?,
+    val status: String,
+    val diagnostic: String? = null
+)
 
 data class ParsedXInterval(val minimum: Double, val maximum: Double)
 
@@ -161,11 +196,12 @@ data class FunctionAnalysisDisplayedValue(
     val diagnostic: String? = null
 )
 
-/** One aligned point/interval column for the variation and curvature tables. */
+/** One aligned point/interval column for a variation or curvature table. */
 data class FunctionAnalysisMathColumn(
     val kind: FunctionAnalysisMathColumnKind,
     val xLabel: String = "",
     val derivative: String = "",
+    val secondDerivative: String = "",
     val functionValue: String = "",
     val variation: String = "",
     val curvature: String = "",
@@ -209,6 +245,6 @@ object FunctionAnalysisFormValidation {
     private fun parseFinite(text: String): Double? {
         val trimmed = text.trim()
         if (trimmed.isEmpty() || trimmed.count { it == ',' } > 1 || (',' in trimmed && '.' in trimmed)) return null
-        return trimmed.replace(',', '.').toDoubleOrNull()?.takeIf(Double::isFinite)
+        return trimmed.replace('−', '-').replace(',', '.').toDoubleOrNull()?.takeIf(Double::isFinite)
     }
 }
