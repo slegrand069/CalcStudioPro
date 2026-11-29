@@ -30,6 +30,8 @@ import com.example.calcstudiopro.domain.functions.analysis.SearchInterval
 import com.example.calcstudiopro.domain.functions.analysis.SearchStopReason
 import com.example.calcstudiopro.functions.domain.FunctionSlotId
 import com.example.calcstudiopro.functions.domain.FunctionStudy
+import com.example.calcstudiopro.functions.domain.FunctionAnalysisHistoryEntry
+import com.example.calcstudiopro.functions.domain.FunctionAnalysisHistoryType
 import com.example.calcstudiopro.functions.domain.StudyValidationResult
 import com.example.calcstudiopro.functions.FunctionStudyViewModel
 import com.example.calcstudiopro.functions.persistence.FunctionStudyStore
@@ -41,6 +43,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.junit.Rule
 import org.junit.Test
+import org.junit.Assert.assertEquals
 import java.nio.file.Files
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -89,6 +92,34 @@ class FunctionAnalysisScreenTest {
         composeRule.onAllNodesWithTag("analysis-demo-example").assertCountEquals(0)
         composeRule.onAllNodesWithTag("analysis-demo-partial").assertCountEquals(0)
         composeRule.onNodeWithText("Aucun résultat pour le moment.").assertIsDisplayed()
+    }
+
+    @Test fun historyRecallPrefillsARequestWithoutAutomaticallyStartingLongSearch() {
+        val draft = FunctionStudy.newWorkingSession().withDraft(FunctionSlotId.F1, "x^2-4")
+        var study = (draft.validateFunction(FunctionSlotId.F1, MathExpressionEngine()) as StudyValidationResult.Accepted).study
+        val entry = FunctionAnalysisHistoryEntry(
+            id = "history-recall", timestampEpochMillis = 1000L, type = FunctionAnalysisHistoryType.ROOTS,
+            studyId = study.id, functionSlots = listOf(FunctionSlotId.F1), expressions = mapOf(FunctionSlotId.F1 to "x^2-4"),
+            parameters = emptyMap(), angleMode = study.angleMode, minimumX = -3.0, maximumX = 4.0,
+            level = com.example.calcstudiopro.domain.functions.analysis.RootSearchLevel.STANDARD
+        )
+        study = study.withAnalysisHistory(listOf(entry))
+        var launchCount = 0
+        var clearCount = 0
+        composeRule.setContent {
+            CalcStudioProTheme {
+                FunctionAnalysisScreen(study, onRunSearch = { _, _, _, _, _, _ -> launchCount++ },
+                    onClearHistory = { clearCount++ }, onBack = {})
+            }
+        }
+        composeRule.onNodeWithTag("analysis-history-section").performScrollTo().performClick()
+        composeRule.onNodeWithTag("analysis-history-recall-history-recall").performScrollTo().performClick()
+        composeRule.runOnIdle { assertEquals(0, launchCount) }
+        composeRule.onNodeWithTag("analysis-x-min").assertTextEquals("X min", "−3")
+        composeRule.onNodeWithTag("analysis-x-max").assertTextEquals("X max", "4")
+        composeRule.onNodeWithTag("analysis-history-clear").performScrollTo().performClick()
+        composeRule.onNodeWithText("Effacer", useUnmergedTree = true).performClick()
+        composeRule.runOnIdle { assertEquals(1, clearCount) }
     }
 
     @Test fun intersectionFormRequiresTwoDistinctValidatedFunctionsAndUsesGraphRange() {

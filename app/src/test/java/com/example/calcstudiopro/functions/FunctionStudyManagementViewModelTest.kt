@@ -4,6 +4,12 @@ import com.example.calcstudiopro.domain.functions.MathExpressionEngine
 import com.example.calcstudiopro.functions.domain.FunctionSlotId
 import com.example.calcstudiopro.functions.domain.FunctionStudy
 import com.example.calcstudiopro.functions.domain.FunctionStudyId
+import com.example.calcstudiopro.functions.domain.FunctionAnalysisFormSettings
+import com.example.calcstudiopro.functions.domain.FunctionAnalysisSettings
+import com.example.calcstudiopro.functions.domain.FunctionAnalysisHistoryEntry
+import com.example.calcstudiopro.functions.domain.FunctionAnalysisHistoryType
+import com.example.calcstudiopro.domain.functions.FunctionAngleMode
+import com.example.calcstudiopro.domain.functions.analysis.RootSearchLevel
 import com.example.calcstudiopro.functions.persistence.FunctionStudyStore
 import com.example.calcstudiopro.functions.persistence.StudyStoreError
 import com.example.calcstudiopro.functions.persistence.StudyStoreResult
@@ -16,6 +22,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.IOException
+import java.nio.file.Files
+import java.util.concurrent.atomic.AtomicBoolean
 
 class FunctionStudyManagementViewModelTest {
     @get:Rule val temporaryFolder = TemporaryFolder()
@@ -59,6 +67,106 @@ class FunctionStudyManagementViewModelTest {
         assertFalse(viewModel.state.value.hasUnsavedChanges)
         assertEquals("x+2", success(store.loadNamedStudy(summary.id))!!.slot(FunctionSlotId.F1).draft)
         assertTrue(namedRevision != success(store.loadNamedStudy(summary.id))!!.revision())
+    }
+
+    @Test fun saveAsReassociatesEveryHistoryTypeAndPreservesTheSourceAndStudySettings() {
+        val store = store("save-as-analysis-history")
+        val viewModel = FunctionStudyViewModel(store)
+        viewModel.updateDraft(FunctionSlotId.F1, "a*x")
+        assertTrue(viewModel.validateDraft(FunctionSlotId.F1) is com.example.calcstudiopro.functions.domain.StudyValidationResult.Accepted)
+        viewModel.updateDraft(FunctionSlotId.F2, "x+1")
+        assertTrue(viewModel.validateDraft(FunctionSlotId.F2) is com.example.calcstudiopro.functions.domain.StudyValidationResult.Accepted)
+        assertTrue(viewModel.setParameter('a', 2.5))
+        viewModel.setAngleMode(FunctionAngleMode.DEG)
+        val settings = FunctionAnalysisSettings(
+            roots = FunctionAnalysisFormSettings(FunctionSlotId.F1, minimumX = -8.0, maximumX = 9.0, level = RootSearchLevel.APPROFONDI),
+            intersections = FunctionAnalysisFormSettings(FunctionSlotId.F1, FunctionSlotId.F2, -3.0, 4.0, level = RootSearchLevel.RAPIDE),
+            functionStudy = FunctionAnalysisFormSettings(FunctionSlotId.F2, minimumX = -2.0, maximumX = 6.0, level = RootSearchLevel.STANDARD),
+            derivatives = FunctionAnalysisFormSettings(FunctionSlotId.F1, pointX = 0.25),
+            tangentNormal = FunctionAnalysisFormSettings(FunctionSlotId.F2, pointX = -0.5)
+        )
+        assertTrue(viewModel.updateAnalysisSettings(settings))
+        val sourceStudy = viewModel.state.value.study!!
+        val sourceId = sourceStudy.id
+        val parameterSnapshot = mapOf('a' to 2.5)
+        val entries = listOf(
+            FunctionAnalysisHistoryEntry("roots", 500L, FunctionAnalysisHistoryType.ROOTS, sourceId,
+                listOf(FunctionSlotId.F1), mapOf(FunctionSlotId.F1 to "a*x"), parameterSnapshot,
+                FunctionAngleMode.DEG, -8.0, 9.0, level = RootSearchLevel.STANDARD),
+            FunctionAnalysisHistoryEntry("intersections", 400L, FunctionAnalysisHistoryType.INTERSECTIONS, sourceId,
+                listOf(FunctionSlotId.F1, FunctionSlotId.F2), mapOf(FunctionSlotId.F1 to "a*x", FunctionSlotId.F2 to "x+1"),
+                parameterSnapshot, FunctionAngleMode.DEG, -3.0, 4.0, level = RootSearchLevel.RAPIDE),
+            FunctionAnalysisHistoryEntry("study", 300L, FunctionAnalysisHistoryType.FUNCTION_STUDY, sourceId,
+                listOf(FunctionSlotId.F2), mapOf(FunctionSlotId.F2 to "x+1"), emptyMap(), FunctionAngleMode.DEG,
+                -2.0, 6.0, level = RootSearchLevel.STANDARD),
+            FunctionAnalysisHistoryEntry("derivatives", 200L, FunctionAnalysisHistoryType.DERIVATIVES, sourceId,
+                listOf(FunctionSlotId.F1), mapOf(FunctionSlotId.F1 to "a*x"), parameterSnapshot, FunctionAngleMode.DEG,
+                pointX = 0.25),
+            FunctionAnalysisHistoryEntry("tangent", 100L, FunctionAnalysisHistoryType.TANGENT_NORMAL, sourceId,
+                listOf(FunctionSlotId.F2), mapOf(FunctionSlotId.F2 to "x+1"), emptyMap(), FunctionAngleMode.DEG,
+                pointX = -0.5)
+        )
+        entries.forEach { assertTrue("Could not add ${it.id}", viewModel.addAnalysisHistoryEntry(it)) }
+        val sourceAfterHistory = viewModel.state.value.study!!
+        val sourceRevision = sourceAfterHistory.revision()
+
+        assertEquals(StudyManagementResult.Completed, viewModel.saveAs("Analyse sauvegardée"))
+        val namedSummary = success(store.listNamedStudies()).single()
+        val named = success(store.loadNamedStudy(namedSummary.id))!!
+        assertTrue(named.id != sourceId)
+        assertEquals(settings, named.analysisSettings)
+        assertEquals(entries.map { it.id }.toSet(), named.analysisHistory.map { it.id }.toSet())
+        assertTrue(named.analysisHistory.all { it.studyId == named.id })
+        entries.forEach { expected ->
+            assertEquals(expected.withStudyId(named.id), named.analysisHistory.first { it.id == expected.id })
+        }
+
+        // The immutable working source still refers to its original study ID and original history snapshots.
+        assertEquals(sourceId, sourceAfterHistory.id)
+        assertEquals(sourceRevision, sourceAfterHistory.revision())
+        assertTrue(sourceAfterHistory.analysisHistory.all { it.studyId == sourceId })
+
+        // A named study can be saved again without changing its identity or detaching its history.
+        viewModel.updateDraft(FunctionSlotId.F1, "a*x+1")
+        assertEquals(StudyManagementResult.Completed, viewModel.saveCurrent())
+        val savedAgain = success(store.loadNamedStudy(named.id))!!
+        assertEquals(named.id, savedAgain.id)
+        assertEquals(named.analysisHistory, savedAgain.analysisHistory)
+        assertTrue(savedAgain.analysisHistory.all { it.studyId == savedAgain.id })
+    }
+
+    @Test fun saveAsWriteFailureWithAnalysisHistoryIsReturnedWithoutChangingTheActiveStudy() {
+        val directory = temporaryFolder.newFolder("save-as-history-write-failure").toPath()
+        val normalStore = FunctionStudyStore(directory, engine)
+        val initial = FunctionStudyViewModel(normalStore)
+        initial.updateDraft(FunctionSlotId.F1, "x^2")
+        assertTrue(initial.validateDraft(FunctionSlotId.F1) is com.example.calcstudiopro.functions.domain.StudyValidationResult.Accepted)
+        val sourceId = initial.state.value.study!!.id
+        val entry = FunctionAnalysisHistoryEntry(
+            id = "history-write-failure", timestampEpochMillis = 123L, type = FunctionAnalysisHistoryType.ROOTS,
+            studyId = sourceId, functionSlots = listOf(FunctionSlotId.F1), expressions = mapOf(FunctionSlotId.F1 to "x^2"),
+            parameters = emptyMap(), angleMode = FunctionAngleMode.RAD, minimumX = -1.0, maximumX = 1.0,
+            level = RootSearchLevel.STANDARD
+        )
+        assertTrue(initial.addAnalysisHistoryEntry(entry))
+
+        val failWrites = AtomicBoolean(false)
+        val controlledStore = FunctionStudyStore(directory, engine,
+            com.example.calcstudiopro.functions.persistence.AtomicFileWriter { target, bytes ->
+                if (failWrites.get()) throw IOException("Injected write failure")
+                Files.write(target, bytes)
+            })
+        val viewModel = FunctionStudyViewModel(controlledStore)
+        assertEquals(entry, viewModel.state.value.study!!.analysisHistory.single())
+        failWrites.set(true)
+
+        val result = viewModel.saveAs("Ne doit pas être créée")
+
+        assertTrue(result is StudyManagementResult.Failed)
+        assertNotNull(viewModel.state.value.operationError)
+        assertEquals(sourceId, viewModel.state.value.study!!.id)
+        assertEquals(entry, viewModel.state.value.study!!.analysisHistory.single())
+        assertTrue(success(normalStore.listNamedStudies()).isEmpty())
     }
 
     @Test fun openingNamedStudyLoadsSlotsAndDraftsIntoAnIndependentWorkingSession() {

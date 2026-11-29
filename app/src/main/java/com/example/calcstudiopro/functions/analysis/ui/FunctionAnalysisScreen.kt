@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ShowChart
 import androidx.compose.material.icons.filled.Straighten
@@ -85,6 +86,13 @@ import com.example.calcstudiopro.functions.domain.FunctionColor
 import com.example.calcstudiopro.functions.domain.FunctionSlot
 import com.example.calcstudiopro.functions.domain.FunctionSlotId
 import com.example.calcstudiopro.functions.domain.FunctionStudy
+import com.example.calcstudiopro.functions.domain.FunctionAnalysisSettings
+import com.example.calcstudiopro.functions.domain.FunctionAnalysisFormSettings
+import com.example.calcstudiopro.functions.domain.FunctionAnalysisHistoryEntry
+import com.example.calcstudiopro.functions.domain.FunctionAnalysisHistoryType
+import com.example.calcstudiopro.functions.analysis.ui.analysisContextSnapshot
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.sqrt
@@ -112,12 +120,106 @@ fun FunctionAnalysisRoute(
         onObserveAnalysis = analysisViewModel::observe,
         onInvalidateAnalysis = analysisViewModel::invalidate,
         onCancelAnalysis = analysisViewModel::cancel,
-        onRunSearch = { study, first, second, min, max, level -> analysisViewModel.search(study, first, second, min, max, level) },
-        onRunStudy = { study, slot, min, max, level -> analysisViewModel.study(study, slot, min, max, level) },
+        onRunSearch = { study, first, second, min, max, level ->
+            analysisViewModel.search(study, first, second, min, max, level)
+            viewModel.addAnalysisHistoryEntry(historyEntry(study,
+                if (second == null) FunctionAnalysisHistoryType.ROOTS else FunctionAnalysisHistoryType.INTERSECTIONS,
+                listOfNotNull(first, second), min, max, null, level))
+        },
+        onRunStudy = { study, slot, min, max, level ->
+            analysisViewModel.study(study, slot, min, max, level)
+            viewModel.addAnalysisHistoryEntry(historyEntry(study, FunctionAnalysisHistoryType.FUNCTION_STUDY, listOf(slot), min, max, null, level))
+        },
         onRunPoint = { study, slot, x, tangent -> analysisViewModel.point(study, slot, x, tangent) },
+        onUpdateAnalysisSettings = viewModel::updateAnalysisSettings,
+        onDeleteHistoryEntry = viewModel::deleteAnalysisHistoryEntry,
+        onClearHistory = viewModel::clearAnalysisHistory,
+        onAddPointHistory = { study, slot, x, tangent ->
+            viewModel.addAnalysisHistoryEntry(historyEntry(study,
+                if (tangent) FunctionAnalysisHistoryType.TANGENT_NORMAL else FunctionAnalysisHistoryType.DERIVATIVES,
+                listOf(slot), null, null, x, null))
+        },
         onBack = onBack,
         onOpenGraph = onOpenGraph
     )
+}
+
+private fun historyEntry(
+    study: FunctionStudy,
+    type: FunctionAnalysisHistoryType,
+    slots: List<FunctionSlotId>,
+    minimum: Double?,
+    maximum: Double?,
+    point: Double?,
+    level: RootSearchLevel?
+): FunctionAnalysisHistoryEntry {
+    val context = study.analysisContextSnapshot(slots.toSet())
+    return FunctionAnalysisHistoryEntry(
+        timestampEpochMillis = System.currentTimeMillis(), type = type, studyId = study.id,
+        functionSlots = context.functions.map { it.slotId },
+        expressions = context.functions.associate { it.slotId to it.validatedExpression },
+        parameters = context.parameters, angleMode = context.angleMode,
+        minimumX = minimum, maximumX = maximum, pointX = point, level = level
+    )
+}
+
+@Composable
+private fun AnalysisHistorySection(
+    entries: List<FunctionAnalysisHistoryEntry>,
+    onRecall: (FunctionAnalysisHistoryEntry) -> Unit,
+    onDelete: (String) -> Unit,
+    onClear: () -> Unit,
+    notice: String?,
+    onDismissNotice: () -> Unit
+) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    Card(Modifier.fillMaxWidth().testTag("analysis-history-section")) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded }) {
+                Text("Historique", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Text("${entries.size} / 30", style = MaterialTheme.typography.bodySmall)
+                Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = if (expanded) "Replier l’historique" else "Déplier l’historique")
+            }
+            if (expanded) {
+                if (notice != null) {
+                    Text(notice, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(top = 6.dp).clickable(onClick = onDismissNotice).testTag("analysis-history-context-warning"))
+                }
+                if (entries.isEmpty()) Text("Aucune analyse mémorisée.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
+                entries.forEach { entry ->
+                    HorizontalDivider(Modifier.padding(vertical = 5.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(entry.type.historyLabel() + " · " + entry.functionSlots.joinToString(", ") { it.code }, fontWeight = FontWeight.Medium)
+                            Text(entry.functionSlots.joinToString(" ; ") { slot -> "${slot.code}(x) = ${entry.expressions[slot].orEmpty()}" },
+                                maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+                            val context = buildList {
+                                add(entry.angleMode.name)
+                                entry.parameters.forEach { (name, value) -> add("$name = ${value.toUiNumber()}") }
+                            }.joinToString(" · ")
+                            Text(context, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
+                            val coordinates = if (entry.minimumX != null) "[${entry.minimumX.toUiNumber()} ; ${entry.maximumX?.toUiNumber()}] · ${entry.level?.name.orEmpty()}"
+                                else "x = ${entry.pointX?.toUiNumber()}"
+                            Text("$coordinates · ${SimpleDateFormat("dd/MM/yy HH:mm", Locale.FRANCE).format(Date(entry.timestampEpochMillis))}", style = MaterialTheme.typography.labelSmall)
+                            TextButton(onClick = { onRecall(entry) }, modifier = Modifier.testTag("analysis-history-recall-${entry.id}")) { Text("Rappeler") }
+                        }
+                        IconButton(onClick = { onDelete(entry.id) }, modifier = Modifier.testTag("analysis-history-delete-${entry.id}")) {
+                            Icon(Icons.Default.Delete, contentDescription = "Supprimer cette entrée")
+                        }
+                    }
+                }
+                if (entries.isNotEmpty()) TextButton(onClick = onClear, modifier = Modifier.testTag("analysis-history-clear")) { Text("Effacer l’historique") }
+            }
+        }
+    }
+}
+
+private fun FunctionAnalysisHistoryType.historyLabel(): String = when (this) {
+    FunctionAnalysisHistoryType.ROOTS -> "Racines"
+    FunctionAnalysisHistoryType.INTERSECTIONS -> "Intersections"
+    FunctionAnalysisHistoryType.FUNCTION_STUDY -> "Étude de fonction"
+    FunctionAnalysisHistoryType.DERIVATIVES -> "Dérivées"
+    FunctionAnalysisHistoryType.TANGENT_NORMAL -> "Tangente et normale"
 }
 
 @Composable
@@ -133,25 +235,78 @@ fun FunctionAnalysisScreen(
     onRunSearch: (FunctionStudy, FunctionSlotId, FunctionSlotId?, Double, Double, RootSearchLevel) -> Unit = { _, _, _, _, _, _ -> },
     onRunStudy: (FunctionStudy, FunctionSlotId, Double, Double, RootSearchLevel) -> Unit = { _, _, _, _, _ -> },
     onRunPoint: (FunctionStudy, FunctionSlotId, Double, Boolean) -> Unit = { _, _, _, _ -> },
+    onUpdateAnalysisSettings: (FunctionAnalysisSettings) -> Unit = {},
+    onDeleteHistoryEntry: (String) -> Unit = {},
+    onClearHistory: () -> Unit = {},
+    onAddPointHistory: (FunctionStudy, FunctionSlotId, Double, Boolean) -> Unit = { _, _, _, _ -> },
     onBack: () -> Unit,
     onOpenGraph: () -> Unit = {}
 ) {
     val studyKey = study?.id.toString()
     val available = study?.slots?.filter { !it.validatedExpression.isNullOrBlank() }.orEmpty()
+    val storedSettings = study?.analysisSettings ?: FunctionAnalysisSettings()
     var family by rememberSaveable(studyKey) { mutableStateOf(FunctionAnalysisFamily.ROOTS_AND_INTERSECTIONS) }
-    var selectedCode by rememberSaveable(studyKey) { mutableStateOf(available.firstOrNull()?.id?.code.orEmpty()) }
-    var secondCode by rememberSaveable(studyKey) { mutableStateOf(available.firstOrNull { it.id.code != selectedCode }?.id?.code.orEmpty()) }
+    var selectedCode by rememberSaveable(studyKey) { mutableStateOf(storedSettings.roots.selectedSlot.code) }
+    var secondCode by rememberSaveable(studyKey) { mutableStateOf(storedSettings.intersections.secondSlot.code) }
     val defaultMin = initialGraphXMinimum?.takeIf { it.isFinite() } ?: -5.0
     val defaultMax = initialGraphXMaximum?.takeIf { it.isFinite() && it > defaultMin } ?: 5.0
-    var minimumText by rememberSaveable(studyKey, defaultMin) { mutableStateOf(defaultMin.toUiNumber()) }
-    var maximumText by rememberSaveable(studyKey, defaultMax) { mutableStateOf(defaultMax.toUiNumber()) }
-    var pointText by rememberSaveable(studyKey) { mutableStateOf("2") }
-    var levelName by rememberSaveable(studyKey) { mutableStateOf(RootSearchLevel.STANDARD.name) }
+    var minimumText by rememberSaveable(studyKey) { mutableStateOf(storedSettings.roots.minimumX.toUiNumber()) }
+    var maximumText by rememberSaveable(studyKey) { mutableStateOf(storedSettings.roots.maximumX.toUiNumber()) }
+    var pointText by rememberSaveable(studyKey) { mutableStateOf(storedSettings.derivatives.pointX.toUiNumber()) }
+    var levelName by rememberSaveable(studyKey) { mutableStateOf(storedSettings.roots.level.name) }
     var intersectionMode by rememberSaveable(studyKey) { mutableStateOf(false) }
     var minimumError by rememberSaveable(studyKey) { mutableStateOf<String?>(null) }
     var maximumError by rememberSaveable(studyKey) { mutableStateOf<String?>(null) }
     var pointError by rememberSaveable(studyKey) { mutableStateOf<String?>(null) }
     var showHelp by remember { mutableStateOf(false) }
+    var showHistoryClearConfirmation by remember { mutableStateOf(false) }
+    var pendingHistoryDelete by remember { mutableStateOf<String?>(null) }
+    var recallNotice by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(studyKey, family, intersectionMode, storedSettings) {
+        val form = when (family) {
+            FunctionAnalysisFamily.ROOTS_AND_INTERSECTIONS -> if (intersectionMode) storedSettings.intersections else storedSettings.roots
+            FunctionAnalysisFamily.FUNCTION_STUDY -> storedSettings.functionStudy
+            FunctionAnalysisFamily.DERIVATIVES -> storedSettings.derivatives
+            FunctionAnalysisFamily.TANGENT_NORMAL -> storedSettings.tangentNormal
+        }
+        selectedCode = form.selectedSlot.code
+        secondCode = form.secondSlot.code
+        minimumText = form.minimumX.toUiNumber()
+        maximumText = form.maximumX.toUiNumber()
+        pointText = form.pointX.toUiNumber()
+        levelName = form.level.name
+    }
+
+    fun persistFormSettings() {
+        val current = study ?: return
+        val old = current.analysisSettings
+        val min = FunctionAnalysisFormValidation.point(minimumText)
+        val max = FunctionAnalysisFormValidation.point(maximumText)
+        val point = FunctionAnalysisFormValidation.point(pointText)
+        val selected = FunctionSlotId.entries.firstOrNull { it.code == selectedCode } ?: return
+        val second = FunctionSlotId.entries.firstOrNull { it.code == secondCode } ?: FunctionSlotId.F2
+        val levelValue = RootSearchLevel.entries.firstOrNull { it.name == levelName } ?: RootSearchLevel.STANDARD
+        val oldForm = when (family) {
+            FunctionAnalysisFamily.ROOTS_AND_INTERSECTIONS -> if (intersectionMode) old.intersections else old.roots
+            FunctionAnalysisFamily.FUNCTION_STUDY -> old.functionStudy
+            FunctionAnalysisFamily.DERIVATIVES -> old.derivatives
+            FunctionAnalysisFamily.TANGENT_NORMAL -> old.tangentNormal
+        }
+        val updated = oldForm.copy(
+            selectedSlot = selected, secondSlot = second,
+            minimumX = min?.takeIf { max != null && it < max } ?: oldForm.minimumX,
+            maximumX = max?.takeIf { min != null && it > min } ?: oldForm.maximumX,
+            pointX = point ?: oldForm.pointX, level = levelValue
+        )
+        val next = when (family) {
+            FunctionAnalysisFamily.ROOTS_AND_INTERSECTIONS -> if (intersectionMode) old.copy(intersections = updated) else old.copy(roots = updated)
+            FunctionAnalysisFamily.FUNCTION_STUDY -> old.copy(functionStudy = updated)
+            FunctionAnalysisFamily.DERIVATIVES -> old.copy(derivatives = updated)
+            FunctionAnalysisFamily.TANGENT_NORMAL -> old.copy(tangentNormal = updated)
+        }
+        onUpdateAnalysisSettings(next)
+    }
 
     val selectedId = FunctionSlotId.entries.firstOrNull { it.code == selectedCode }
     val selectedSecondId = FunctionSlotId.entries.firstOrNull { it.code == secondCode }
@@ -253,12 +408,12 @@ fun FunctionAnalysisScreen(
                             FunctionAnalysisFamily.ROOTS_AND_INTERSECTIONS -> SearchForm(
                                 available, selectedCode, secondCode, intersectionMode,
                                 minimumText, maximumText, minimumError, maximumError, level,
-                                onSelectFirst = { selectedCode = it; onInvalidateAnalysis() },
-                                onSelectSecond = { secondCode = it; onInvalidateAnalysis() },
+                                onSelectFirst = { selectedCode = it; onInvalidateAnalysis(); persistFormSettings() },
+                                onSelectSecond = { secondCode = it; onInvalidateAnalysis(); persistFormSettings() },
                                 onMode = { intersectionMode = it; onInvalidateAnalysis(); minimumError = null; maximumError = null },
-                                onMinimum = { minimumText = it; minimumError = null; maximumError = null; onInvalidateAnalysis() },
-                                onMaximum = { maximumText = it; minimumError = null; maximumError = null; onInvalidateAnalysis() },
-                                onLevel = { levelName = it.name; onInvalidateAnalysis() },
+                                onMinimum = { minimumText = it; minimumError = null; maximumError = null; onInvalidateAnalysis(); persistFormSettings() },
+                                onMaximum = { maximumText = it; minimumError = null; maximumError = null; onInvalidateAnalysis(); persistFormSettings() },
+                                onLevel = { levelName = it.name; onInvalidateAnalysis(); persistFormSettings() },
                                 onSearch = {
                                     minimumError = searchValidation.intervalErrors["x-min"]
                                     maximumError = searchValidation.intervalErrors["x-max"]
@@ -273,10 +428,10 @@ fun FunctionAnalysisScreen(
                             )
                             FunctionAnalysisFamily.FUNCTION_STUDY -> FunctionStudyForm(
                                 available, selectedCode, minimumText, maximumText, minimumError, maximumError, level,
-                                onSelect = { selectedCode = it; onInvalidateAnalysis() },
-                                onMinimum = { minimumText = it; minimumError = null; maximumError = null; onInvalidateAnalysis() },
-                                onMaximum = { maximumText = it; minimumError = null; maximumError = null; onInvalidateAnalysis() },
-                                onLevel = { levelName = it.name; onInvalidateAnalysis() },
+                                onSelect = { selectedCode = it; onInvalidateAnalysis(); persistFormSettings() },
+                                onMinimum = { minimumText = it; minimumError = null; maximumError = null; onInvalidateAnalysis(); persistFormSettings() },
+                                onMaximum = { maximumText = it; minimumError = null; maximumError = null; onInvalidateAnalysis(); persistFormSettings() },
+                                onLevel = { levelName = it.name; onInvalidateAnalysis(); persistFormSettings() },
                                 onAnalyze = {
                                     val validation = FunctionAnalysisFormValidation.interval(minimumText, maximumText)
                                     minimumError = validation.errors["x-min"]; maximumError = validation.errors["x-max"]
@@ -288,23 +443,114 @@ fun FunctionAnalysisScreen(
                             FunctionAnalysisFamily.DERIVATIVES -> PointForm(
                                 available, selectedCode, pointText, pointError, selectedSlot != null,
                                 tangent = false,
-                                onSelect = { selectedCode = it; onInvalidateAnalysis() },
-                                onPoint = { pointText = it; pointError = if (FunctionAnalysisFormValidation.point(it) == null) "Saisissez un nombre fini." else null }
+                                onSelect = { selectedCode = it; onInvalidateAnalysis(); persistFormSettings() },
+                                onPoint = { pointText = it; pointError = if (FunctionAnalysisFormValidation.point(it) == null) "Saisissez un nombre fini." else null; persistFormSettings() }
                             )
                             FunctionAnalysisFamily.TANGENT_NORMAL -> PointForm(
                                 available, selectedCode, pointText, pointError, selectedSlot != null,
                                 tangent = true,
-                                onSelect = { selectedCode = it; onInvalidateAnalysis() },
-                                onPoint = { pointText = it; pointError = if (FunctionAnalysisFormValidation.point(it) == null) "Saisissez un nombre fini." else null }
+                                onSelect = { selectedCode = it; onInvalidateAnalysis(); persistFormSettings() },
+                                onPoint = { pointText = it; pointError = if (FunctionAnalysisFormValidation.point(it) == null) "Saisissez un nombre fini." else null; persistFormSettings() }
                             )
                         }
                     }
                 }
 
                 item { AnalysisExecutionContent(analysisState, family, currentIdentityKey, onCancelAnalysis, onOpenGraph) }
+
+                if (study != null && (family == FunctionAnalysisFamily.DERIVATIVES || family == FunctionAnalysisFamily.TANGENT_NORMAL)) {
+                    item {
+                        val point = FunctionAnalysisFormValidation.point(pointText)
+                        if (selectedSlot != null && point != null) {
+                            TextButton(onClick = { onAddPointHistory(study, selectedSlot.id, point, family == FunctionAnalysisFamily.TANGENT_NORMAL) },
+                                modifier = Modifier.fillMaxWidth().testTag("analysis-history-add-point")) {
+                                Text("Ajouter à l’historique")
+                            }
+                        }
+                    }
+                }
+
+                if (study != null) {
+                    item {
+                        AnalysisHistorySection(
+                            entries = study.analysisHistory,
+                            onRecall = { entry ->
+                                if (entry.studyId != study.id) {
+                                    recallNotice = "Cette analyse appartient à une autre étude."
+                                } else {
+                                    val unavailable = entry.functionSlots.any { slot ->
+                                        study.slot(slot).validatedExpression == null
+                                    }
+                                    val changedFunctions = entry.expressions.any { (slot, expression) -> study.slot(slot).validatedExpression != expression }
+                                    val changedParameters = entry.parameters.any { (name, value) -> study.parameters.value(name) != value }
+                                    val changedAngle = entry.angleMode != study.angleMode
+                                    recallNotice = when {
+                                        unavailable -> "Une fonction d’origine n’est plus disponible. Choisissez explicitement une fonction actuelle avant de lancer l’analyse."
+                                        changedFunctions || changedParameters || changedAngle -> "Le contexte a changé. Le formulaire utilisera les fonctions et paramètres actuels."
+                                        else -> null
+                                    }
+                                    val restoredFamily = when (entry.type) {
+                                        FunctionAnalysisHistoryType.ROOTS, FunctionAnalysisHistoryType.INTERSECTIONS -> FunctionAnalysisFamily.ROOTS_AND_INTERSECTIONS
+                                        FunctionAnalysisHistoryType.FUNCTION_STUDY -> FunctionAnalysisFamily.FUNCTION_STUDY
+                                        FunctionAnalysisHistoryType.DERIVATIVES -> FunctionAnalysisFamily.DERIVATIVES
+                                        FunctionAnalysisHistoryType.TANGENT_NORMAL -> FunctionAnalysisFamily.TANGENT_NORMAL
+                                    }
+                                    family = restoredFamily
+                                    intersectionMode = entry.type == FunctionAnalysisHistoryType.INTERSECTIONS
+                                    selectedCode = entry.functionSlots.first().code
+                                    secondCode = entry.functionSlots.getOrNull(1)?.code ?: secondCode
+                                    entry.minimumX?.let { minimumText = it.toUiNumber() }
+                                    entry.maximumX?.let { maximumText = it.toUiNumber() }
+                                    entry.pointX?.let { pointText = it.toUiNumber() }
+                                    entry.level?.let { levelName = it.name }
+                                    val priorSettings = study.analysisSettings
+                                    val oldForm = when (restoredFamily) {
+                                        FunctionAnalysisFamily.ROOTS_AND_INTERSECTIONS -> if (entry.type == FunctionAnalysisHistoryType.INTERSECTIONS) priorSettings.intersections else priorSettings.roots
+                                        FunctionAnalysisFamily.FUNCTION_STUDY -> priorSettings.functionStudy
+                                        FunctionAnalysisFamily.DERIVATIVES -> priorSettings.derivatives
+                                        FunctionAnalysisFamily.TANGENT_NORMAL -> priorSettings.tangentNormal
+                                    }
+                                    val recalled = oldForm.copy(
+                                        selectedSlot = entry.functionSlots.first(),
+                                        secondSlot = entry.functionSlots.getOrNull(1) ?: oldForm.secondSlot,
+                                        minimumX = entry.minimumX ?: oldForm.minimumX,
+                                        maximumX = entry.maximumX ?: oldForm.maximumX,
+                                        pointX = entry.pointX ?: oldForm.pointX,
+                                        level = entry.level ?: oldForm.level
+                                    )
+                                    val recalledSettings = when (restoredFamily) {
+                                        FunctionAnalysisFamily.ROOTS_AND_INTERSECTIONS -> if (entry.type == FunctionAnalysisHistoryType.INTERSECTIONS) priorSettings.copy(intersections = recalled) else priorSettings.copy(roots = recalled)
+                                        FunctionAnalysisFamily.FUNCTION_STUDY -> priorSettings.copy(functionStudy = recalled)
+                                        FunctionAnalysisFamily.DERIVATIVES -> priorSettings.copy(derivatives = recalled)
+                                        FunctionAnalysisFamily.TANGENT_NORMAL -> priorSettings.copy(tangentNormal = recalled)
+                                    }
+                                    onUpdateAnalysisSettings(recalledSettings)
+                                    onInvalidateAnalysis()
+                                }
+                            },
+                            onDelete = { pendingHistoryDelete = it },
+                            onClear = { showHistoryClearConfirmation = true },
+                            notice = recallNotice,
+                            onDismissNotice = { recallNotice = null }
+                        )
+                    }
+                }
             }
         }
     }
+    if (showHistoryClearConfirmation) AlertDialog(
+        onDismissRequest = { showHistoryClearConfirmation = false },
+        title = { Text("Effacer l’historique ?") },
+        text = { Text("Les demandes mémorisées pour cette étude seront supprimées.") },
+        confirmButton = { TextButton(onClick = { onClearHistory(); showHistoryClearConfirmation = false }) { Text("Effacer") } },
+        dismissButton = { TextButton(onClick = { showHistoryClearConfirmation = false }) { Text("Annuler") } }
+    )
+    pendingHistoryDelete?.let { entryId -> AlertDialog(
+        onDismissRequest = { pendingHistoryDelete = null },
+        title = { Text("Supprimer cette entrée ?") },
+        confirmButton = { TextButton(onClick = { onDeleteHistoryEntry(entryId); pendingHistoryDelete = null }) { Text("Supprimer") } },
+        dismissButton = { TextButton(onClick = { pendingHistoryDelete = null }) { Text("Annuler") } }
+    ) }
     if (showHelp) {
         AlertDialog(
             onDismissRequest = { showHelp = false },

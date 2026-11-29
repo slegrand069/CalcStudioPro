@@ -2,6 +2,9 @@ package com.example.calcstudiopro.functions.domain
 
 import com.example.calcstudiopro.domain.functions.ExpressionEvaluation
 import com.example.calcstudiopro.domain.functions.FunctionAngleMode
+import com.example.calcstudiopro.domain.functions.analysis.RootSearchLevel
+import com.example.calcstudiopro.functions.domain.FunctionAnalysisHistoryEntry
+import com.example.calcstudiopro.functions.domain.FunctionAnalysisHistoryType
 import com.example.calcstudiopro.domain.functions.MathExpressionEngine
 import com.example.calcstudiopro.domain.functions.MathExpressionError
 import com.example.calcstudiopro.functions.table.FunctionValueTableGenerationMode
@@ -36,6 +39,25 @@ class FunctionStudyTest {
         val cleared = updated.withDraft(FunctionSlotId.F1, " ")
             .validateFunction(FunctionSlotId.F1, engine) as StudyValidationResult.Accepted
         assertTrue(cleared.study.valueTableSettings.selectedSlots.isEmpty())
+    }
+
+    @Test fun copiesChangingStudyIdentityReassociateHistoryWithoutMutatingTheSource() {
+        val source = validate(FunctionStudy.newWorkingSession(FunctionStudyId("history-source")), FunctionSlotId.F1, "x^2")
+        val entry = FunctionAnalysisHistoryEntry(
+            id = "stable-history-id", timestampEpochMillis = 321L, type = FunctionAnalysisHistoryType.ROOTS,
+            studyId = source.id, functionSlots = listOf(FunctionSlotId.F1), expressions = mapOf(FunctionSlotId.F1 to "x^2"),
+            parameters = emptyMap(), angleMode = FunctionAngleMode.RAD, minimumX = -2.0, maximumX = 2.0,
+            level = RootSearchLevel.STANDARD
+        )
+        val withHistory = source.withAnalysisHistory(listOf(entry))
+        val duplicate = withHistory.asWorkingSession(id = FunctionStudyId("history-copy"))
+
+        assertEquals("history-copy", duplicate.id.value)
+        assertEquals(entry.withStudyId(duplicate.id), duplicate.analysisHistory.single())
+        assertEquals("history-source", withHistory.id.value)
+        assertEquals(entry, withHistory.analysisHistory.single())
+        assertEquals("history-source", source.id.value)
+        assertTrue(source.analysisHistory.isEmpty())
     }
 
     @Test fun newWorkingSessionAlwaysCreatesSixStableOrderedSlots() {

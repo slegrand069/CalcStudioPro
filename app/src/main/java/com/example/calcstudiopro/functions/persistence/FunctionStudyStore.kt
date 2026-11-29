@@ -6,6 +6,11 @@ import com.example.calcstudiopro.functions.domain.FunctionStudyId
 import com.example.calcstudiopro.functions.domain.FunctionStudyKind
 import com.example.calcstudiopro.functions.domain.FunctionStudyRestoreResult
 import com.example.calcstudiopro.functions.domain.FunctionStudyRevision
+import com.example.calcstudiopro.functions.domain.FunctionAnalysisSettings
+import com.example.calcstudiopro.functions.domain.FunctionAnalysisFormSettings
+import com.example.calcstudiopro.functions.domain.FunctionAnalysisHistoryEntry
+import com.example.calcstudiopro.functions.domain.FunctionAnalysisHistoryType
+import com.example.calcstudiopro.functions.domain.normalizeAnalysisHistory
 import com.example.calcstudiopro.functions.domain.FunctionSlotId
 import com.example.calcstudiopro.functions.domain.FunctionColor
 import com.example.calcstudiopro.functions.table.FunctionValueTableGenerationMode
@@ -13,6 +18,7 @@ import com.example.calcstudiopro.functions.table.FunctionValueTableModeId
 import com.example.calcstudiopro.functions.table.FunctionValueTableRetainedModeInputs
 import com.example.calcstudiopro.functions.table.FunctionValueTableSettings
 import com.example.calcstudiopro.functions.table.FunctionValueTableSlotSelection
+import com.example.calcstudiopro.domain.functions.analysis.RootSearchLevel
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
@@ -138,7 +144,9 @@ private data class PersistedStudy(
     val angleMode: String,
     val slots: List<PersistedSlot>,
     val parameters: Map<Char, Double>,
-    val valueTableSettings: FunctionValueTableSettings
+    val valueTableSettings: FunctionValueTableSettings,
+    val analysisSettings: FunctionAnalysisSettings,
+    val analysisHistory: List<FunctionAnalysisHistoryEntry>
 ) {
     companion object {
         fun from(revision: FunctionStudyRevision) = PersistedStudy(
@@ -150,7 +158,9 @@ private data class PersistedStudy(
                 PersistedSlot(it.id.code, it.validatedExpression, it.draft, it.color.name, it.isVisible)
             },
             parameters = revision.parameters.toMap(),
-            valueTableSettings = revision.valueTableSettings
+            valueTableSettings = revision.valueTableSettings,
+            analysisSettings = revision.analysisSettings,
+            analysisHistory = revision.analysisHistory
         )
     }
 }
@@ -424,15 +434,18 @@ class FunctionStudyStore private constructor(
 
 private object FunctionStudyCodec {
     private const val MAGIC = 0x43535046 // CSPF
-    private const val VERSION = 2
+    private const val VERSION = 3
     private const val LEGACY_VERSION = 1
     private const val ENVELOPE_SIZE = 20
     private const val MAX_FILE_BYTES = 4 * 1024 * 1024
     private const val MAX_STRING_BYTES = 1024 * 1024
     private const val MAX_PARAMETERS = 512
+    private const val MAX_HISTORY_ENTRIES = 30
 
     fun encode(revision: FunctionStudyRevision): ByteArray {
         validateValueTableSettings(revision.valueTableSettings, revision.slots)
+        validateAnalysisSettings(revision.analysisSettings)
+        validateAnalysisHistory(revision.analysisHistory)
         val record = PersistedStudy.from(revision)
         val payload = ByteArrayOutputStream().use { bytes ->
             DataOutputStream(bytes).use { output ->
@@ -454,6 +467,9 @@ private object FunctionStudyCodec {
                     output.writeDouble(value)
                 }
                 output.writeTableSettings(record.valueTableSettings)
+                output.writeAnalysisSettings(record.analysisSettings)
+                output.writeInt(record.analysisHistory.size)
+                record.analysisHistory.forEach { output.writeHistoryEntry(it) }
             }
             bytes.toByteArray()
         }
@@ -478,7 +494,7 @@ private object FunctionStudyCodec {
             DataInputStream(ByteArrayInputStream(bytes)).use { input ->
                 if (input.readInt() != MAGIC) corrupt("Invalid file signature")
                 val version = input.readInt()
-                if (version != VERSION && version != LEGACY_VERSION) {
+                if (version !in LEGACY_VERSION..VERSION) {
                     fault(StudyStoreError.INCOMPATIBLE_VERSION, "Unsupported version $version")
                 }
                 val payloadSize = input.readInt()
@@ -533,6 +549,15 @@ private object FunctionStudyCodec {
                 if (parameters.put(nameChar, value) != null) corrupt("Duplicate parameter")
             }
             val tableSettings = if (version == LEGACY_VERSION) FunctionValueTableSettings() else input.readTableSettings()
+            val analysisSettings = if (version < VERSION) FunctionAnalysisSettings() else input.readAnalysisSettings()
+            val analysisHistory = if (version < VERSION) emptyList() else {
+                val historyCount = input.readInt()
+                if (historyCount < 0 || historyCount > MAX_HISTORY_ENTRIES) corrupt("Invalid analysis history count")
+                List(historyCount) { input.readHistoryEntry() }
+            }
+            validateAnalysisSettings(analysisSettings, isCorrupt = true)
+            validateAnalysisHistory(analysisHistory, isCorrupt = true)
+            if (analysisHistory.any { it.studyId.value != idText }) corrupt("Analysis history belongs to another study")
             validateValueTableSettings(tableSettings, slots.map { slot ->
                 com.example.calcstudiopro.functions.domain.FunctionSlotRevision(
                     FunctionSlotId.entries.first { it.code == slot.id }, slot.validatedExpression, slot.draft,
@@ -540,7 +565,7 @@ private object FunctionStudyCodec {
                 )
             }, isCorrupt = true)
             if (input.available() != 0) corrupt("Trailing payload data")
-            val record = PersistedStudy(idText, kind, name, angleMode, slots, parameters, tableSettings)
+            val record = PersistedStudy(idText, kind, name, angleMode, slots, parameters, tableSettings, analysisSettings, analysisHistory)
             FunctionStudyRevision(
                 FunctionStudyId(record.id),
                 enumValue<FunctionStudyKind>(record.kind),
@@ -556,8 +581,76 @@ private object FunctionStudyCodec {
                 },
                 record.parameters,
                 enumValue<com.example.calcstudiopro.domain.functions.FunctionAngleMode>(record.angleMode),
-                record.valueTableSettings
+                record.valueTableSettings,
+                record.analysisSettings,
+                record.analysisHistory
             )
+    }
+
+    private fun DataOutputStream.writeAnalysisSettings(settings: FunctionAnalysisSettings) {
+        listOf(settings.roots, settings.intersections, settings.functionStudy, settings.derivatives, settings.tangentNormal).forEach { form ->
+            writeString(form.selectedSlot.code)
+            writeString(form.secondSlot.code)
+            writeDouble(form.minimumX); writeDouble(form.maximumX); writeDouble(form.pointX)
+            writeString(form.level.name)
+        }
+    }
+
+    private fun DataInputStream.readAnalysisSettings(): FunctionAnalysisSettings {
+        fun form() = FunctionAnalysisFormSettings(
+            selectedSlot = slotId(readString()), secondSlot = slotId(readString()),
+            minimumX = readDouble(), maximumX = readDouble(), pointX = readDouble(),
+            level = enumValue<RootSearchLevel>(readString())
+        )
+        return FunctionAnalysisSettings(form(), form(), form(), form(), form())
+    }
+
+    private fun DataOutputStream.writeHistoryEntry(entry: FunctionAnalysisHistoryEntry) {
+        writeString(entry.id); writeLong(entry.timestampEpochMillis); writeString(entry.type.name); writeString(entry.studyId.value)
+        writeInt(entry.functionSlots.size); entry.functionSlots.forEach { writeString(it.code) }
+        writeInt(entry.expressions.size); entry.expressions.toSortedMap(compareBy { it.number }).forEach { (slot, expression) -> writeString(slot.code); writeString(expression) }
+        writeInt(entry.parameters.size); entry.parameters.toSortedMap().forEach { (name, value) -> writeChar(name.code); writeDouble(value) }
+        writeString(entry.angleMode.name)
+        writeNullableDouble(entry.minimumX); writeNullableDouble(entry.maximumX); writeNullableDouble(entry.pointX)
+        writeNullableString(entry.level?.name)
+    }
+
+    private fun DataInputStream.readHistoryEntry(): FunctionAnalysisHistoryEntry {
+        val id = readString(); val timestamp = readLong()
+        val type = enumValue<FunctionAnalysisHistoryType>(readString())
+        val studyId = FunctionStudyId(readString())
+        val slotCount = readInt(); if (slotCount !in 1..2) corrupt("Invalid history slot count")
+        val slots = List(slotCount) { slotId(readString()) }
+        val expressionCount = readInt(); if (expressionCount !in 1..2) corrupt("Invalid history expression count")
+        val expressions = LinkedHashMap<FunctionSlotId, String>()
+        repeat(expressionCount) { val slot = slotId(readString()); if (expressions.put(slot, readString()) != null) corrupt("Duplicate history expression") }
+        val parameterCount = readInt(); if (parameterCount !in 0..FunctionAnalysisHistoryEntry.MAX_PARAMETERS) corrupt("Invalid history parameter count")
+        val parameters = LinkedHashMap<Char, Double>()
+        repeat(parameterCount) { val name = readChar(); if (parameters.put(name, readDouble()) != null) corrupt("Duplicate history parameter") }
+        val mode = enumValue<com.example.calcstudiopro.domain.functions.FunctionAngleMode>(readString())
+        val minimum = readNullableDouble(); val maximum = readNullableDouble(); val point = readNullableDouble()
+        val level = readNullableString()?.let { enumValue<RootSearchLevel>(it) }
+        return FunctionAnalysisHistoryEntry(id, timestamp, type, studyId, slots, expressions, parameters, mode, minimum, maximum, point, level)
+    }
+
+    private fun DataOutputStream.writeNullableDouble(value: Double?) { writeBooleanByte(value != null); if (value != null) writeDouble(value) }
+    private fun DataInputStream.readNullableDouble(): Double? = if (readBooleanByte()) readDouble() else null
+    private fun slotId(code: String): FunctionSlotId = FunctionSlotId.entries.firstOrNull { it.code == code } ?: corrupt("Unknown slot ID $code")
+
+    private fun validateAnalysisSettings(settings: FunctionAnalysisSettings, isCorrupt: Boolean = false) {
+        val detail = settings.validationError() ?: return
+        if (isCorrupt) corrupt(detail) else fault(StudyStoreError.INVALID_STUDY, detail)
+    }
+
+    private fun validateAnalysisHistory(entries: List<FunctionAnalysisHistoryEntry>, isCorrupt: Boolean = false) {
+        val detail = when {
+            entries.size > MAX_HISTORY_ENTRIES -> "Too many analysis history entries"
+            entries.any { it.validationError() != null } -> entries.first { it.validationError() != null }.validationError()!!
+            entries.map { it.id }.distinct().size != entries.size -> "Duplicate analysis history ID"
+            entries.any { it.functionSlots.any { slot -> it.expressions[slot] == null } } -> "History expression references are incomplete"
+            else -> null
+        } ?: return
+        if (isCorrupt) corrupt(detail) else fault(StudyStoreError.INVALID_STUDY, detail)
     }
 
     private fun DataOutputStream.writeTableSettings(settings: FunctionValueTableSettings) {
@@ -647,5 +740,7 @@ private fun FunctionStudyRevision.copyWithName(newName: String) = FunctionStudyR
     slots = slots,
     parameters = parameters,
     angleMode = angleMode,
-    valueTableSettings = valueTableSettings
+    valueTableSettings = valueTableSettings,
+    analysisSettings = analysisSettings,
+    analysisHistory = analysisHistory
 )

@@ -9,6 +9,10 @@ import com.example.calcstudiopro.functions.domain.FunctionStudyKind
 import com.example.calcstudiopro.functions.domain.FunctionStudyRestoreResult
 import com.example.calcstudiopro.functions.domain.FunctionStudyRevision
 import com.example.calcstudiopro.functions.domain.FunctionSlotId
+import com.example.calcstudiopro.functions.domain.FunctionAnalysisSettings
+import com.example.calcstudiopro.functions.domain.FunctionAnalysisFormSettings
+import com.example.calcstudiopro.functions.domain.FunctionAnalysisHistoryEntry
+import com.example.calcstudiopro.functions.domain.FunctionAnalysisHistoryType
 import com.example.calcstudiopro.functions.table.FunctionValueTableGenerationMode
 import com.example.calcstudiopro.functions.table.FunctionValueTableRetainedModeInputs
 import com.example.calcstudiopro.functions.table.FunctionValueTableSettings
@@ -44,12 +48,21 @@ class FunctionStudyStoreTest {
         assertEquals(FunctionValueTableSettings(), loaded.valueTableSettings)
         assertEquals(1, ByteBuffer.wrap(fixture).getInt(4))
         assertTrue(fixture.contentEquals(Files.readAllBytes(file)))
+        val changed = loaded.withDraft(FunctionSlotId.F2, "x+2")
+        success(FunctionStudyStore(directory, engine).saveWorkingSession(changed, loaded.revision()))
+        assertEquals(3, ByteBuffer.wrap(Files.readAllBytes(file)).getInt(4))
+        val migrated = success(FunctionStudyStore(directory, engine).loadWorkingSession())!!
+        assertEquals("x+1", migrated.slot(FunctionSlotId.F1).validatedExpression)
+        assertEquals("x+2", migrated.slot(FunctionSlotId.F2).draft)
     }
 
-    @Test fun cspfV2RoundTripsAllTableModeInputsSelectionAndDisplaySettings() {
+    @Test fun cspfV3RoundTripsTableSettingsAndAnalysisHistoryWithoutPersistingResults() {
         val directory = temporaryFolder.newFolder("table-v2-round-trip").toPath()
         val store = FunctionStudyStore(directory, engine)
-        val source = validate(FunctionStudy.newWorkingSession(FunctionStudyId("table-v2")), FunctionSlotId.F1, "a*x")
+        val source = validate(
+            validate(FunctionStudy.newWorkingSession(FunctionStudyId("table-v2")), FunctionSlotId.F1, "a*x"),
+            FunctionSlotId.F2, "x+1"
+        )
         val retained = FunctionValueTableRetainedModeInputs(
             intervalAndStep = FunctionValueTableGenerationMode.IntervalAndStep(-3.0, 3.0, 0.25),
             intervalAndCount = FunctionValueTableGenerationMode.IntervalAndCount(-5.0, 5.0, 21),
@@ -62,14 +75,88 @@ class FunctionStudyStoreTest {
             scientificNotation = false,
             retainedModeInputs = retained
         ).selectMode(com.example.calcstudiopro.functions.table.FunctionValueTableModeId.CUSTOM_VALUES)
-        val study = source.withValueTableSettings(settings)
+        val analysisSettings = FunctionAnalysisSettings(
+            roots = FunctionAnalysisFormSettings(FunctionSlotId.F1, minimumX = -7.0, maximumX = 9.0, level = com.example.calcstudiopro.domain.functions.analysis.RootSearchLevel.APPROFONDI),
+            intersections = FunctionAnalysisFormSettings(FunctionSlotId.F1, FunctionSlotId.F2, -3.0, 4.0, 0.0,
+                com.example.calcstudiopro.domain.functions.analysis.RootSearchLevel.RAPIDE),
+            functionStudy = FunctionAnalysisFormSettings(FunctionSlotId.F2, minimumX = -2.0, maximumX = 6.0,
+                level = com.example.calcstudiopro.domain.functions.analysis.RootSearchLevel.STANDARD),
+            derivatives = FunctionAnalysisFormSettings(FunctionSlotId.F1, pointX = 0.125),
+            tangentNormal = FunctionAnalysisFormSettings(FunctionSlotId.F2, pointX = -0.75)
+        )
+        val rootEntry = FunctionAnalysisHistoryEntry(
+            id = "history-1", timestampEpochMillis = 123456L, type = FunctionAnalysisHistoryType.ROOTS,
+            studyId = source.id, functionSlots = listOf(FunctionSlotId.F1), expressions = mapOf(FunctionSlotId.F1 to "a*x"),
+            parameters = mapOf('a' to 2.5), angleMode = FunctionAngleMode.DEG, minimumX = -7.0, maximumX = 9.0,
+            level = com.example.calcstudiopro.domain.functions.analysis.RootSearchLevel.STANDARD
+        )
+        val intersectionEntry = FunctionAnalysisHistoryEntry(
+            id = "history-2", timestampEpochMillis = 123455L, type = FunctionAnalysisHistoryType.INTERSECTIONS,
+            studyId = source.id, functionSlots = listOf(FunctionSlotId.F1, FunctionSlotId.F2),
+            expressions = mapOf(FunctionSlotId.F1 to "a*x", FunctionSlotId.F2 to "x+1"),
+            parameters = mapOf('a' to 2.5), angleMode = FunctionAngleMode.DEG, minimumX = -3.0, maximumX = 4.0,
+            level = com.example.calcstudiopro.domain.functions.analysis.RootSearchLevel.RAPIDE
+        )
+        val study = source.withValueTableSettings(settings).withAnalysisSettings(analysisSettings).withAnalysisHistory(listOf(rootEntry, intersectionEntry))
         success(store.saveWorkingSession(study))
         val file = directory.resolve("working.cspf")
-        assertEquals(2, ByteBuffer.wrap(Files.readAllBytes(file)).getInt(4))
+        assertEquals(3, ByteBuffer.wrap(Files.readAllBytes(file)).getInt(4))
         val restored = success(store.loadWorkingSession())!!
         assertEquals(settings, restored.valueTableSettings)
+        assertEquals(analysisSettings, restored.analysisSettings)
+        assertEquals(listOf(rootEntry, intersectionEntry), restored.analysisHistory)
         assertEquals(study.revision(), restored.revision())
         assertEquals(1.0, (restored.evaluate(FunctionSlotId.F1, 1.0) as com.example.calcstudiopro.functions.domain.FunctionEvaluationResult.Value).value, 0.0)
+    }
+
+    @Test fun readsIndependentCspfV2FixtureAndDefaultsF45WithoutRewritingUntilSave() {
+        val directory = temporaryFolder.newFolder("golden-v2").toPath()
+        val file = directory.resolve("working.cspf")
+        val fixture = cspfV2Fixture()
+        Files.write(file, fixture)
+        val store = FunctionStudyStore(directory, engine)
+        val loaded = success(store.loadWorkingSession())!!
+        assertEquals("golden-v2", loaded.id.value)
+        assertEquals(FunctionAnalysisSettings(), loaded.analysisSettings)
+        assertTrue(loaded.analysisHistory.isEmpty())
+        assertTrue(fixture.contentEquals(Files.readAllBytes(file)))
+        val migratedSettings = loaded.analysisSettings.copy(
+            derivatives = FunctionAnalysisFormSettings(selectedSlot = FunctionSlotId.F1, pointX = -0.25)
+        )
+        val changed = loaded.withAnalysisSettings(migratedSettings)
+        success(store.saveWorkingSession(changed, loaded.revision()))
+        assertEquals(3, ByteBuffer.wrap(Files.readAllBytes(file)).getInt(4))
+        val migrated = success(store.loadWorkingSession())!!
+        assertEquals(changed.revision(), migrated.revision())
+    }
+
+    @Test fun cspfV3RejectsAnOverLimitHistoryCountBeforeReadingEntries() {
+        val directory = temporaryFolder.newFolder("oversized-analysis-history").toPath()
+        val v2 = cspfV2Fixture()
+        val payloadLength = ByteBuffer.wrap(v2).getInt(8)
+        val payload = v2.copyOfRange(12, 12 + payloadLength)
+        val v3Payload = java.io.ByteArrayOutputStream().use { bytes ->
+            java.io.DataOutputStream(bytes).use { out ->
+                out.write(payload)
+                fun string(value: String) { val encoded = value.toByteArray(Charsets.UTF_8); out.writeInt(encoded.size); out.write(encoded) }
+                repeat(5) {
+                    string("f1"); string("f2")
+                    out.writeDouble(-5.0); out.writeDouble(5.0); out.writeDouble(2.0); string("STANDARD")
+                }
+                out.writeInt(31)
+            }
+            bytes.toByteArray()
+        }
+        val crc = java.util.zip.CRC32().apply { update(v3Payload) }.value
+        val malformed = java.io.ByteArrayOutputStream().use { bytes ->
+            java.io.DataOutputStream(bytes).use { out ->
+                out.writeInt(0x43535046); out.writeInt(3); out.writeInt(v3Payload.size); out.write(v3Payload); out.writeLong(crc)
+            }
+            bytes.toByteArray()
+        }
+        Files.write(directory.resolve("working.cspf"), malformed)
+        val result = FunctionStudyStore(directory, engine).loadWorkingSession()
+        assertEquals(StudyStoreError.CORRUPT_DATA, failure(result).error)
     }
 
     @Test fun cspfV2SettingsAreIncludedInNamedAndRecoveryStudyRecords() {
@@ -382,6 +469,34 @@ class FunctionStudyStoreTest {
         val result = FunctionStudy.restore(invalidRevision, engine)
         assertTrue(result is FunctionStudyRestoreResult.SavedExpressionNoLongerCompiles)
         assertEquals("x+1", source.slot(FunctionSlotId.F1).validatedExpression)
+    }
+
+    /** Independent CSPF v2 fixture writer, intentionally does not call the production codec. */
+    private fun cspfV2Fixture(): ByteArray {
+        val payloadBytes = java.io.ByteArrayOutputStream().use { bytes ->
+            java.io.DataOutputStream(bytes).use { out ->
+                fun string(value: String) { val encoded = value.toByteArray(Charsets.UTF_8); out.writeInt(encoded.size); out.write(encoded) }
+                string("golden-v2"); string("WORKING_SESSION"); out.writeByte(0); string("RAD")
+                out.writeInt(6)
+                listOf("f1" to "BLUE", "f2" to "RED", "f3" to "GREEN", "f4" to "AMBER", "f5" to "VIOLET", "f6" to "CYAN").forEach { (slot, color) ->
+                    string(slot); out.writeByte(0); string(""); string(color); out.writeByte(1)
+                }
+                out.writeInt(0)
+                string("INTERVAL_AND_STEP")
+                out.writeDouble(-2.0); out.writeDouble(2.0); out.writeDouble(0.5)
+                out.writeDouble(-2.0); out.writeDouble(2.0); out.writeInt(9); string("0")
+                repeat(6) { out.writeByte(0) }
+                out.writeInt(4); out.writeByte(1)
+            }
+            bytes.toByteArray()
+        }
+        val checksum = java.util.zip.CRC32().apply { update(payloadBytes) }.value
+        return java.io.ByteArrayOutputStream().use { bytes ->
+            java.io.DataOutputStream(bytes).use { out ->
+                out.writeInt(0x43535046); out.writeInt(2); out.writeInt(payloadBytes.size); out.write(payloadBytes); out.writeLong(checksum)
+            }
+            bytes.toByteArray()
+        }
     }
 
     private fun validate(study: FunctionStudy, id: FunctionSlotId, text: String): FunctionStudy {

@@ -6,6 +6,10 @@ import com.example.calcstudiopro.functions.domain.FunctionColor
 import com.example.calcstudiopro.functions.domain.FunctionSlotId
 import com.example.calcstudiopro.functions.domain.FunctionStudy
 import com.example.calcstudiopro.functions.domain.FunctionStudyId
+import com.example.calcstudiopro.functions.domain.FunctionAnalysisSettings
+import com.example.calcstudiopro.functions.domain.FunctionAnalysisFormSettings
+import com.example.calcstudiopro.functions.domain.FunctionAnalysisHistoryEntry
+import com.example.calcstudiopro.functions.domain.FunctionAnalysisHistoryType
 import com.example.calcstudiopro.functions.domain.StudyValidationResult
 import com.example.calcstudiopro.functions.persistence.AtomicFileWriter
 import com.example.calcstudiopro.functions.persistence.FunctionStudyStore
@@ -18,6 +22,9 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 class FunctionStudyViewModelTest {
     @get:Rule val temporaryFolder = TemporaryFolder()
@@ -157,5 +164,64 @@ class FunctionStudyViewModelTest {
         assertEquals(7.0, (store.loadWorkingSession() as com.example.calcstudiopro.functions.persistence.StudyStoreResult.Success).value!!.parameters.value('a'), 0.0)
         assertTrue(viewModel.commitGraphParameterChanges())
         assertEquals("Repeated commit without a new value must not write again", initialWriteCount + 1, writes.get())
+    }
+
+    @Test fun analysisSettingsAndHistoryAutosavePerStudyAndAdjacentDuplicatesRefreshStableEntry() {
+        val store = FunctionStudyStore(temporaryFolder.newFolder("analysis-history").toPath(), MathExpressionEngine())
+        val viewModel = FunctionStudyViewModel(store)
+        val settings = FunctionAnalysisSettings(
+            roots = FunctionAnalysisFormSettings(FunctionSlotId.F1, minimumX = -9.0, maximumX = 8.0,
+                level = com.example.calcstudiopro.domain.functions.analysis.RootSearchLevel.APPROFONDI)
+        )
+        assertTrue(viewModel.updateAnalysisSettings(settings))
+        val study = viewModel.state.value.study!!
+        val first = FunctionAnalysisHistoryEntry(
+            id = "first", timestampEpochMillis = 100L, type = FunctionAnalysisHistoryType.ROOTS,
+            studyId = study.id, functionSlots = listOf(FunctionSlotId.F1), expressions = mapOf(FunctionSlotId.F1 to "x^2"),
+            parameters = emptyMap(), angleMode = FunctionAngleMode.RAD, minimumX = -9.0, maximumX = 8.0,
+            level = com.example.calcstudiopro.domain.functions.analysis.RootSearchLevel.STANDARD
+        )
+        assertTrue(viewModel.addAnalysisHistoryEntry(first))
+        val repeat = FunctionAnalysisHistoryEntry(
+            id = "ignored-new-id", timestampEpochMillis = 200L, type = FunctionAnalysisHistoryType.ROOTS,
+            studyId = study.id, functionSlots = listOf(FunctionSlotId.F1), expressions = mapOf(FunctionSlotId.F1 to "x^2"),
+            parameters = emptyMap(), angleMode = FunctionAngleMode.RAD, minimumX = -9.0, maximumX = 8.0,
+            level = com.example.calcstudiopro.domain.functions.analysis.RootSearchLevel.STANDARD
+        )
+        assertTrue(viewModel.addAnalysisHistoryEntry(repeat))
+        val restored = (store.loadWorkingSession() as com.example.calcstudiopro.functions.persistence.StudyStoreResult.Success).value!!
+        assertEquals(settings, restored.analysisSettings)
+        assertEquals(1, restored.analysisHistory.size)
+        assertEquals("first", restored.analysisHistory.single().id)
+        assertEquals(200L, restored.analysisHistory.single().timestampEpochMillis)
+        assertTrue(viewModel.deleteAnalysisHistoryEntry("first"))
+        assertTrue(viewModel.clearAnalysisHistory())
+        assertTrue(viewModel.state.value.study!!.analysisHistory.isEmpty())
+    }
+
+    @Test fun analysisSettingsArePersistedAfterTheDebounceWithoutWritingEveryEdit() {
+        val latchRef = AtomicReference(CountDownLatch(1))
+        val writes = AtomicInteger()
+        val directory = temporaryFolder.newFolder("analysis-settings-debounce").toPath()
+        val store = FunctionStudyStore(directory, MathExpressionEngine(), AtomicFileWriter { target, bytes ->
+            java.nio.file.Files.createDirectories(target.parent)
+            java.nio.file.Files.write(target, bytes)
+            writes.incrementAndGet()
+            latchRef.get().countDown()
+        })
+        val viewModel = FunctionStudyViewModel(store)
+        val afterInitial = writes.get()
+        latchRef.set(CountDownLatch(1))
+        val initialSettings = viewModel.state.value.study!!.analysisSettings
+        assertTrue(viewModel.updateAnalysisSettings(initialSettings.copy(
+            derivatives = initialSettings.derivatives.copy(pointX = 3.0)
+        )))
+        assertTrue(viewModel.updateAnalysisSettings(initialSettings.copy(
+            derivatives = initialSettings.derivatives.copy(pointX = 3.5)
+        )))
+        assertEquals(afterInitial, writes.get())
+        assertTrue("Debounced settings save did not run", latchRef.get().await(3, TimeUnit.SECONDS))
+        val restored = (store.loadWorkingSession() as com.example.calcstudiopro.functions.persistence.StudyStoreResult.Success).value!!
+        assertEquals(3.5, restored.analysisSettings.derivatives.pointX, 0.0)
     }
 }

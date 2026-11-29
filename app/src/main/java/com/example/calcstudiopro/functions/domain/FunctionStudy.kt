@@ -258,22 +258,25 @@ class FunctionStudyRevision internal constructor(
     slots: List<FunctionSlotRevision>,
     parameters: Map<Char, Double>,
     val angleMode: FunctionAngleMode,
-    val valueTableSettings: FunctionValueTableSettings = FunctionValueTableSettings()
+    val valueTableSettings: FunctionValueTableSettings = FunctionValueTableSettings(),
+    val analysisSettings: FunctionAnalysisSettings = FunctionAnalysisSettings(),
+    analysisHistory: List<FunctionAnalysisHistoryEntry> = emptyList()
 ) {
     val slots: List<FunctionSlotRevision> = Collections.unmodifiableList(slots.toList())
     val parameters: Map<Char, Double> = Collections.unmodifiableMap(LinkedHashMap(parameters))
+    val analysisHistory: List<FunctionAnalysisHistoryEntry> = normalizeAnalysisHistory(analysisHistory)
 
     fun withKind(kind: FunctionStudyKind, name: String? = this.name): FunctionStudyRevision {
         require(kind != FunctionStudyKind.NAMED_STUDY || !name.isNullOrBlank())
-        return FunctionStudyRevision(studyId, kind, name, slots, parameters, angleMode, valueTableSettings)
+        return FunctionStudyRevision(studyId, kind, name, slots, parameters, angleMode, valueTableSettings, analysisSettings, analysisHistory)
     }
 
     override fun equals(other: Any?): Boolean = other is FunctionStudyRevision &&
         studyId == other.studyId && kind == other.kind && name == other.name &&
         slots == other.slots && parameters == other.parameters && angleMode == other.angleMode &&
-        valueTableSettings == other.valueTableSettings
+        valueTableSettings == other.valueTableSettings && analysisSettings == other.analysisSettings && analysisHistory == other.analysisHistory
 
-    override fun hashCode(): Int = listOf(studyId, kind, name, slots, parameters, angleMode, valueTableSettings).hashCode()
+    override fun hashCode(): Int = listOf(studyId, kind, name, slots, parameters, angleMode, valueTableSettings, analysisSettings, analysisHistory).hashCode()
 }
 
 /** Immutable six-slot study model. Storage and lifecycle operations belong to a later layer. */
@@ -284,13 +287,17 @@ class FunctionStudy private constructor(
     slots: List<FunctionSlot>,
     val parameters: StudyParameters,
     val angleMode: FunctionAngleMode,
-    val valueTableSettings: FunctionValueTableSettings = FunctionValueTableSettings()
+    val valueTableSettings: FunctionValueTableSettings = FunctionValueTableSettings(),
+    val analysisSettings: FunctionAnalysisSettings = FunctionAnalysisSettings(),
+    analysisHistory: List<FunctionAnalysisHistoryEntry> = emptyList()
 ) {
     val slots: List<FunctionSlot> = Collections.unmodifiableList(slots.toList())
+    val analysisHistory: List<FunctionAnalysisHistoryEntry> = normalizeAnalysisHistory(analysisHistory)
 
     init {
         require(this.slots.map { it.id } == FunctionSlotId.ordered) { "A study must contain the six ordered function slots" }
         require(kind != FunctionStudyKind.NAMED_STUDY || !name.isNullOrBlank()) { "Named studies require a name" }
+        require(this.analysisHistory.all { it.studyId == id }) { "Analysis history must belong to this study" }
     }
 
     val usedParameters: Set<Char>
@@ -310,37 +317,49 @@ class FunctionStudy private constructor(
     fun withVisibility(id: FunctionSlotId, visible: Boolean): FunctionStudy = replacing(slot(id).withVisibility(visible))
 
     fun withAngleMode(mode: FunctionAngleMode): FunctionStudy =
-        FunctionStudy(id, kind, name, slots, parameters, mode, valueTableSettings)
+        FunctionStudy(id, kind, name, slots, parameters, mode, valueTableSettings, analysisSettings, analysisHistory)
 
     fun withValueTableSettings(settings: FunctionValueTableSettings): FunctionStudy =
-        FunctionStudy(id, kind, name, slots, parameters, angleMode, settings)
+        FunctionStudy(id, kind, name, slots, parameters, angleMode, settings, analysisSettings, analysisHistory)
+
+    fun withAnalysisSettings(settings: FunctionAnalysisSettings): FunctionStudy =
+        FunctionStudy(id, kind, name, slots, parameters, angleMode, valueTableSettings, settings, analysisHistory)
+
+    fun withAnalysisHistory(history: List<FunctionAnalysisHistoryEntry>): FunctionStudy =
+        FunctionStudy(id, kind, name, slots, parameters, angleMode, valueTableSettings, analysisSettings, normalizeAnalysisHistory(history))
 
     /** Returns an in-memory working copy while preserving every user-editable value and the stable ID. */
     fun asWorkingSession(
         id: FunctionStudyId = this.id,
         name: String? = this.name
-    ): FunctionStudy = FunctionStudy(id, FunctionStudyKind.WORKING_SESSION, name, slots, parameters, angleMode, valueTableSettings)
+    ): FunctionStudy = FunctionStudy(
+        id, FunctionStudyKind.WORKING_SESSION, name, slots, parameters, angleMode,
+        valueTableSettings, analysisSettings, analysisHistory.map { it.withStudyId(id) }
+    )
 
     /** Creates the durable named-study form of the current working snapshot. */
     fun asNamedStudy(name: String, id: FunctionStudyId = this.id): FunctionStudy {
         require(name.isNotBlank()) { "Named studies require a name" }
-        return FunctionStudy(id, FunctionStudyKind.NAMED_STUDY, name, slots, parameters, angleMode, valueTableSettings)
+        return FunctionStudy(
+            id, FunctionStudyKind.NAMED_STUDY, name, slots, parameters, angleMode,
+            valueTableSettings, analysisSettings, analysisHistory.map { it.withStudyId(id) }
+        )
     }
 
     /** Creates a recovery snapshot without changing the active immutable study. */
     fun asRecoverySession(): FunctionStudy =
-        FunctionStudy(id, FunctionStudyKind.RECOVERY_SESSION, name, slots, parameters, angleMode, valueTableSettings)
+        FunctionStudy(id, FunctionStudyKind.RECOVERY_SESSION, name, slots, parameters, angleMode, valueTableSettings, analysisSettings, analysisHistory)
 
     fun withParameter(name: Char, value: Double): StudyParameterUpdate = when (val update = parameters.withValue(name, value)) {
         is ParameterUpdateResult.Updated -> StudyParameterUpdate.Updated(
-            FunctionStudy(id, kind, this.name, slots, update.parameters, angleMode, valueTableSettings)
+            FunctionStudy(id, kind, this.name, slots, update.parameters, angleMode, valueTableSettings, analysisSettings, analysisHistory)
         )
         is ParameterUpdateResult.Rejected -> StudyParameterUpdate.Rejected(update.error)
     }
 
     fun resetParameter(name: Char): StudyParameterUpdate = when (val update = parameters.reset(name)) {
         is ParameterUpdateResult.Updated -> StudyParameterUpdate.Updated(
-            FunctionStudy(id, kind, this.name, slots, update.parameters, angleMode, valueTableSettings)
+            FunctionStudy(id, kind, this.name, slots, update.parameters, angleMode, valueTableSettings, analysisSettings, analysisHistory)
         )
         is ParameterUpdateResult.Rejected -> StudyParameterUpdate.Rejected(update.error)
     }
@@ -369,14 +388,16 @@ class FunctionStudy private constructor(
         slots = slots.map(FunctionSlot::revision),
         parameters = parameters.values,
         angleMode = angleMode,
-        valueTableSettings = valueTableSettings
+        valueTableSettings = valueTableSettings,
+        analysisSettings = analysisSettings,
+        analysisHistory = analysisHistory
     )
 
     fun hasUnsavedChangesSince(reference: FunctionStudyRevision): Boolean = revision() != reference
 
     private fun replacing(slot: FunctionSlot): FunctionStudy {
         val updated = slots.map { if (it.id == slot.id) slot else it }
-        return FunctionStudy(id, kind, name, updated, parameters, angleMode, valueTableSettings)
+        return FunctionStudy(id, kind, name, updated, parameters, angleMode, valueTableSettings, analysisSettings, analysisHistory)
     }
 
     companion object {
@@ -402,6 +423,12 @@ class FunctionStudy private constructor(
             }
             revision.valueTableSettings.validationError()?.let {
                 return FunctionStudyRestoreResult.InvalidSnapshot("Invalid value-table settings: $it")
+            }
+            revision.analysisSettings.validationError()?.let {
+                return FunctionStudyRestoreResult.InvalidSnapshot("Invalid analysis settings: $it")
+            }
+            if (revision.analysisHistory.any { it.studyId != revision.studyId }) {
+                return FunctionStudyRestoreResult.InvalidSnapshot("Analysis history belongs to another study")
             }
             if (revision.valueTableSettings.selectedSlots.any { selected ->
                     revision.slots.none { it.id == selected && it.validatedExpression != null }
@@ -438,7 +465,9 @@ class FunctionStudy private constructor(
                     slots = restoredSlots,
                     parameters = restoredParameters,
                     angleMode = revision.angleMode,
-                    valueTableSettings = revision.valueTableSettings
+                    valueTableSettings = revision.valueTableSettings,
+                    analysisSettings = revision.analysisSettings,
+                    analysisHistory = revision.analysisHistory
                 )
             }.fold(
                 onSuccess = FunctionStudyRestoreResult::Restored,

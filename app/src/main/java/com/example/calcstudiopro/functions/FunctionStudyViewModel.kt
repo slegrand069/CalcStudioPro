@@ -11,6 +11,8 @@ import com.example.calcstudiopro.functions.domain.StudyParameterUpdate
 import com.example.calcstudiopro.functions.domain.FunctionStudyId
 import com.example.calcstudiopro.functions.domain.FunctionStudyKind
 import com.example.calcstudiopro.functions.domain.FunctionStudyRevision
+import com.example.calcstudiopro.functions.domain.FunctionAnalysisSettings
+import com.example.calcstudiopro.functions.domain.FunctionAnalysisHistoryEntry
 import com.example.calcstudiopro.functions.domain.StudyValidationResult
 import com.example.calcstudiopro.functions.persistence.FunctionStudyStore
 import com.example.calcstudiopro.functions.persistence.NamedStudySummary
@@ -19,6 +21,9 @@ import com.example.calcstudiopro.functions.persistence.StudyStoreResult
 import com.example.calcstudiopro.functions.table.FunctionValueTableSettings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
 
 sealed interface StudyManagementResult {
     data object Completed : StudyManagementResult
@@ -53,6 +58,11 @@ class FunctionStudyViewModel(
     private val engine: MathExpressionEngine = MathExpressionEngine()
 ) : ViewModel() {
     private var workingFileRevision: FunctionStudyRevision? = null
+    private val persistenceLock = Any()
+    private val settingsSaveScheduler = Executors.newSingleThreadScheduledExecutor { task ->
+        Thread(task, "FunctionAnalysisSettingsSave").apply { isDaemon = true }
+    }
+    private var analysisSettingsSaveTask: ScheduledFuture<*>? = null
 
     private val mutableState = MutableStateFlow(loadInitialState())
     val state = mutableState.asStateFlow()
@@ -105,6 +115,49 @@ class FunctionStudyViewModel(
         val study = mutableState.value.study ?: return false
         if (settings.selectedSlots.any { selected -> study.slot(selected).validatedExpression == null }) return false
         saveStudy(study.withValueTableSettings(settings))
+        return mutableState.value.saveError == null
+    }
+
+    /** Persists only validated analysis form values as part of the current study revision. */
+    fun updateAnalysisSettings(settings: FunctionAnalysisSettings): Boolean {
+        if (settings.validationError() != null) return false
+        val current = mutableState.value
+        val study = current.study ?: return false
+        val updated = study.withAnalysisSettings(settings)
+        if (updated.revision() == study.revision()) return true
+        mutableState.value = current.copy(study = updated, saveError = null, operationError = null)
+        synchronized(persistenceLock) {
+            analysisSettingsSaveTask?.cancel(false)
+            analysisSettingsSaveTask = settingsSaveScheduler.schedule({
+                synchronized(persistenceLock) {
+                    analysisSettingsSaveTask = null
+                    mutableState.value.study?.takeIf { it.id == updated.id && it.analysisSettings == settings }?.let(::persistStudy)
+                }
+            }, 300, TimeUnit.MILLISECONDS)
+        }
+        return true
+    }
+
+    fun addAnalysisHistoryEntry(entry: FunctionAnalysisHistoryEntry): Boolean {
+        val study = mutableState.value.study ?: return false
+        if (entry.studyId != study.id || entry.validationError() != null) return false
+        val prior = study.analysisHistory.firstOrNull()
+        val next = if (prior?.equivalentTo(entry) == true) listOf(prior.refreshed(entry.timestampEpochMillis)) + study.analysisHistory.drop(1)
+            else listOf(entry) + study.analysisHistory
+        saveStudy(study.withAnalysisHistory(next.take(FunctionAnalysisHistoryEntry.MAX_ENTRIES)))
+        return mutableState.value.saveError == null
+    }
+
+    fun deleteAnalysisHistoryEntry(entryId: String): Boolean {
+        val study = mutableState.value.study ?: return false
+        saveStudy(study.withAnalysisHistory(study.analysisHistory.filterNot { it.id == entryId }))
+        return mutableState.value.saveError == null
+    }
+
+    fun clearAnalysisHistory(): Boolean {
+        val study = mutableState.value.study ?: return false
+        if (study.analysisHistory.isEmpty()) return true
+        saveStudy(study.withAnalysisHistory(emptyList()))
         return mutableState.value.saveError == null
     }
 
@@ -372,7 +425,9 @@ class FunctionStudyViewModel(
         }
     }
 
-    private fun persistWorkingTransition(study: FunctionStudy): StudyStoreError? =
+    private fun persistWorkingTransition(study: FunctionStudy): StudyStoreError? = synchronized(persistenceLock) {
+        analysisSettingsSaveTask?.cancel(false)
+        analysisSettingsSaveTask = null
         when (val saved = store.saveWorkingSession(study, workingFileRevision)) {
             is StudyStoreResult.Failure -> saved.error
             is StudyStoreResult.Success -> {
@@ -380,6 +435,7 @@ class FunctionStudyViewModel(
                 null
             }
         }
+    }
 
     private fun matchingNamedBaseline(study: FunctionStudy): FunctionStudyRevision? {
         if (study.name == null) return null
@@ -402,11 +458,34 @@ class FunctionStudyViewModel(
     }
 
     private fun saveStudy(updated: FunctionStudy) {
+        synchronized(persistenceLock) {
+            analysisSettingsSaveTask?.cancel(false)
+            analysisSettingsSaveTask = null
+            persistStudy(updated)
+        }
+    }
+
+    private fun persistStudy(updated: FunctionStudy) {
         val current = mutableState.value
         mutableState.value = current.copy(study = updated, saveError = null, operationError = null)
         when (val result = store.saveWorkingSession(updated, workingFileRevision)) {
             is StudyStoreResult.Success -> workingFileRevision = updated.revision()
             is StudyStoreResult.Failure -> mutableState.value = mutableState.value.copy(saveError = saveErrorMessage(result.error))
+        }
+    }
+
+    override fun onCleared() {
+        synchronized(persistenceLock) {
+            analysisSettingsSaveTask?.cancel(false)
+            analysisSettingsSaveTask = null
+            settingsSaveScheduler.shutdownNow()
+            val study = mutableState.value.study ?: return
+            if (study.revision() != workingFileRevision) {
+                when (val result = store.saveWorkingSession(study, workingFileRevision)) {
+                    is StudyStoreResult.Success -> workingFileRevision = study.revision()
+                    is StudyStoreResult.Failure -> mutableState.value = mutableState.value.copy(saveError = saveErrorMessage(result.error))
+                }
+            }
         }
     }
 
