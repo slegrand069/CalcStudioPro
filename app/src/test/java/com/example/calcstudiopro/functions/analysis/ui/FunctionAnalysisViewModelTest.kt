@@ -265,6 +265,51 @@ class FunctionAnalysisViewModelTest {
         } finally { scope.cancel() }
     }
 
+    @Test fun changingAnUnrelatedThirdFunctionKeepsIntersectionAnalysisCompatible() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val vm = FunctionAnalysisViewModel(scopeOverride = scope)
+        try {
+            val original = study(FunctionSlotId.F1 to "x^2", FunctionSlotId.F2 to "2", FunctionSlotId.F3 to "x")
+            vm.search(original, FunctionSlotId.F1, FunctionSlotId.F2, -3.0, 3.0, RootSearchLevel.STANDARD)
+            val intersections = awaitAvailable(vm) as FunctionAnalysisResultPayload.Intersections
+            assertEquals(2, intersections.points.size)
+            val context = vm.graphOpenContext(original)!!
+
+            val changedThird = (original.withDraft(FunctionSlotId.F3, "x+1").validateFunction(FunctionSlotId.F3, engine)
+                as StudyValidationResult.Accepted).study
+            vm.observe(changedThird, "unrelated-f3-edit")
+
+            assertTrue(vm.isGraphContextCurrent(context, changedThird))
+            val overlays = vm.graphOverlayRenderModel(context, changedThird)!!
+            val points = overlays.points.filter { it.category == com.example.calcstudiopro.functions.graph.FunctionGraphOverlayCategory.INTERSECTIONS }
+            assertEquals(2, points.size)
+            assertTrue(points.all { it.functionIds == listOf(FunctionSlotId.F1, FunctionSlotId.F2) })
+        } finally { scope.cancel() }
+    }
+
+    @Test fun uncertainEndpointRootsReachAnalysisGraphAsPartialUncertainMarkers() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val vm = FunctionAnalysisViewModel(scopeOverride = scope)
+        try {
+            val source = study(FunctionSlotId.F1 to "sin(20*x)")
+            vm.search(source, FunctionSlotId.F1, null, -kotlin.math.PI, kotlin.math.PI, RootSearchLevel.STANDARD)
+            val payload = awaitAvailable(vm) as FunctionAnalysisResultPayload.Search
+            assertTrue(payload.result.isPartial)
+            assertEquals(2, payload.result.uncertainCandidates.count { kotlin.math.abs(kotlin.math.abs(it.x) - kotlin.math.PI) < 1e-7 })
+
+            val context = vm.graphOpenContext(source)!!
+            assertTrue(context.analysis!!.partial)
+            val endpointMarkers = vm.graphOverlayRenderModel(context, source)!!.points.filter {
+                it.category == com.example.calcstudiopro.functions.graph.FunctionGraphOverlayCategory.ROOTS &&
+                    kotlin.math.abs(kotlin.math.abs(it.x) - kotlin.math.PI) < 1e-7
+            }
+            assertEquals(2, endpointMarkers.size)
+            assertTrue(endpointMarkers.all {
+                it.status == com.example.calcstudiopro.functions.graph.render.FunctionGraphOverlayPointStatus.UNCERTAIN && it.searchPartial
+            })
+        } finally { scope.cancel() }
+    }
+
     @Test fun aValidatedRootRemainsValidatedInsideAPartialSearchOverlay() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val vm = FunctionAnalysisViewModel(scopeOverride = scope, executorOverride = { request, _ ->

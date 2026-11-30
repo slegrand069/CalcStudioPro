@@ -300,6 +300,57 @@ class FunctionStudyStoreTest {
         assertEquals(StudyStoreError.NOT_FOUND, failure(store.deleteNamedStudy(named.id)).error)
     }
 
+    @Test fun twoNamedStudiesRoundTripAllSixSlotsWithoutCrossContamination() {
+        val store = FunctionStudyStore(temporaryFolder.newFolder("two-named-studies-six-slots").toPath(), engine)
+        fun named(id: String, offset: Int, mode: FunctionAngleMode): FunctionStudy {
+            var study = FunctionStudy.newNamedStudy("Study $id", FunctionStudyId(id)).withAngleMode(mode)
+            FunctionSlotId.ordered.forEach { slot ->
+                val expression = "a*x+${offset + slot.number}"
+                study = validate(study, slot, expression)
+            }
+            study = study.withDraft(FunctionSlotId.F5, "sqrt(")
+                .withColor(FunctionSlotId.F5, FunctionColor.NAVY)
+                .withVisibility(FunctionSlotId.F4, false)
+            return (study.withParameter('a', offset.toDouble()) as com.example.calcstudiopro.functions.domain.StudyParameterUpdate.Updated).study
+        }
+        val first = named("six-a", 2, FunctionAngleMode.RAD)
+        val second = named("six-b", 7, FunctionAngleMode.DEG)
+        success(store.createNamedStudy(first)); success(store.createNamedStudy(second))
+
+        val restoredFirst = success(store.loadNamedStudy(first.id))
+        val restoredSecond = success(store.loadNamedStudy(second.id))
+        fun assertStudy(expected: FunctionStudy, actual: FunctionStudy, offset: Int, mode: FunctionAngleMode) {
+            assertEquals(expected.revision(), actual.revision())
+            assertEquals(FunctionSlotId.ordered, actual.slots.map { it.id })
+            assertEquals(mode, actual.angleMode)
+            assertEquals(offset.toDouble(), actual.parameters.value('A'), 0.0)
+            assertEquals("sqrt(", actual.slot(FunctionSlotId.F5).draft)
+            assertEquals("a*x+${offset + 5}", actual.slot(FunctionSlotId.F5).validatedExpression)
+            assertEquals(FunctionColor.NAVY, actual.slot(FunctionSlotId.F5).color)
+            assertFalse(actual.slot(FunctionSlotId.F4).isVisible)
+            assertEquals(offset * 2.0 + 6.0, value(actual.evaluate(FunctionSlotId.F6, 1.0)), 0.0)
+        }
+        assertStudy(first, restoredFirst, 2, FunctionAngleMode.RAD)
+        assertStudy(second, restoredSecond, 7, FunctionAngleMode.DEG)
+        assertEquals("a*x+3", restoredFirst.slot(FunctionSlotId.F1).validatedExpression)
+        assertEquals("a*x+8", restoredSecond.slot(FunctionSlotId.F1).validatedExpression)
+    }
+
+    @Test fun truncatedWorkingRecordIsReportedAndNeverReplacedByLoadOrCreate() {
+        val directory = temporaryFolder.newFolder("truncated-working-record").toPath()
+        val store = FunctionStudyStore(directory, engine)
+        val original = validate(FunctionStudy.newWorkingSession(FunctionStudyId("valid-before-truncation")), FunctionSlotId.F6, "x+6")
+        success(store.saveWorkingSession(original))
+        val file = directory.resolve("working.cspf")
+        val bytes = Files.readAllBytes(file)
+        Files.write(file, bytes.copyOf(bytes.size - 3))
+        val truncated = Files.readAllBytes(file)
+
+        assertEquals(StudyStoreError.CORRUPT_DATA, failure(store.loadWorkingSession()).error)
+        assertEquals(StudyStoreError.CORRUPT_DATA, failure(store.loadOrCreateWorkingSession()).error)
+        assertTrue("corrupt record bytes must remain available for diagnosis", truncated.contentEquals(Files.readAllBytes(file)))
+    }
+
     @Test fun recoverySessionIsSeparateAndReplacementRequiresExplicitOptIn() {
         val store = FunctionStudyStore(temporaryFolder.newFolder("recovery").toPath(), engine)
         val named = validate(FunctionStudy.newNamedStudy("Saved", FunctionStudyId("saved")), FunctionSlotId.F1, "x+4")
