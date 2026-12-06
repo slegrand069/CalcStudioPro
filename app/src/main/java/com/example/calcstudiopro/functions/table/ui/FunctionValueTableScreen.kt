@@ -73,6 +73,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.calcstudiopro.ui.components.TableCell
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.calcstudiopro.domain.functions.FunctionAngleMode
 import com.example.calcstudiopro.functions.FunctionStudyViewModel
@@ -552,23 +553,6 @@ private fun ActionTile(label: String, icon: ImageVector, tag: String, onClick: (
             Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
             Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-    }
-}
-
-@Composable
-private fun TableCell(
-    text: String,
-    modifier: Modifier = Modifier,
-    numeric: Boolean = false,
-    header: Boolean = false,
-    tint: Color = MaterialTheme.colorScheme.onSurface,
-    tag: String? = null
-) {
-    Box(
-        modifier = modifier.heightIn(min = 42.dp).background(if (header) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent).padding(horizontal = 8.dp, vertical = 8.dp),
-        contentAlignment = if (numeric) Alignment.CenterEnd else Alignment.Center
-    ) {
-        Text(text, color = tint, maxLines = 1, fontWeight = if (header) FontWeight.SemiBold else FontWeight.Normal, modifier = if (tag != null) Modifier.testTag(tag) else Modifier)
     }
 }
 
