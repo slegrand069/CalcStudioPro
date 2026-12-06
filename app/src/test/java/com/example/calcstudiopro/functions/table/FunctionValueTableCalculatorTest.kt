@@ -109,6 +109,56 @@ class FunctionValueTableCalculatorTest {
         assertFalse(value == 0.0)
     }
 
+    @Test fun sixRepresentativeFunctionProfilesCompleteOneThousandRowsAndMeasureJvmStages() {
+        var study = FunctionStudy.newWorkingSession()
+        val expressions = listOf(
+            "x^3-2*x^2+4*x-1",
+            "sin(0.1*x)",
+            "1/(x+1001)",
+            "exp(x/1000)",
+            "ln(x+1)",
+            "(a+b)*cos(k*x)*sin(n*x)"
+        )
+        FunctionSlotId.ordered.zip(expressions).forEach { (slotId, expression) ->
+            study = add(study, slotId, expression)
+        }
+        listOf('a' to 2.0, 'b' to -0.5, 'k' to 0.01, 'n' to 0.02).forEach { (name, value) ->
+            study = (study.withParameter(name, value) as com.example.calcstudiopro.functions.domain.StudyParameterUpdate.Updated).study
+        }
+        val settings = FunctionValueTableSettings(
+            FunctionValueTableGenerationMode.IntervalAndCount(0.0, 999.0, 1_000),
+            selectedSlots = FunctionSlotId.ordered.toSet(),
+            decimalPlaces = 6
+        )
+
+        val generationStart = System.nanoTime()
+        val generated = FunctionValueTableAbscissaGenerator.generate(settings.generationMode)
+        val generationNanos = System.nanoTime() - generationStart
+        assertTrue(generated is FunctionValueTableAbscissas.Valid)
+        val abscissas = (generated as FunctionValueTableAbscissas.Valid).values
+
+        val calculationStart = System.nanoTime()
+        val calculation = FunctionValueTableCalculator.calculate(study, settings, abscissas) {}
+        val calculationNanos = System.nanoTime() - calculationStart
+        assertTrue(calculation is FunctionValueTableCalculation.Completed)
+        val result = (calculation as FunctionValueTableCalculation.Completed).result
+        assertEquals(1_000, result.abscissas.size)
+        assertEquals(6, result.columns.size)
+        assertEquals(6_000, result.columns.sumOf { it.cells.size })
+
+        val formattingStart = System.nanoTime()
+        result.columns.forEach { column ->
+            column.cells.forEach { FunctionValueTablePresentation.format(it, settings.decimalPlaces, settings.scientificNotation) }
+        }
+        val formattingNanos = System.nanoTime() - formattingStart
+
+        val clipboardStart = System.nanoTime()
+        val clipboardText = FunctionValueTablePresentation.toClipboardText(result, settings.decimalPlaces, settings.scientificNotation)
+        val clipboardNanos = System.nanoTime() - clipboardStart
+        assertTrue(clipboardText.isNotEmpty())
+        println("F3.4 JVM_LOAD rows=1000 functions=6 cells=6000 generationNanos=$generationNanos calculationNanos=$calculationNanos formattingNanos=$formattingNanos clipboardNanos=$clipboardNanos clipboardChars=${clipboardText.length}")
+    }
+
     @Test fun invalidPrecisionAndInvalidGenerationAreReturnedAsBusinessErrors() {
         val study = add(FunctionStudy.newWorkingSession(), FunctionSlotId.F1, "x")
         val invalidPrecision = FunctionValueTableCalculator.calculate(study, FunctionValueTableSettings(decimalPlaces = 13))

@@ -62,6 +62,9 @@ import com.example.calcstudiopro.navigation.availableModes
 import com.example.calcstudiopro.converter.ConverterRoute
 import com.example.calcstudiopro.converter.ConverterViewModel
 import com.example.calcstudiopro.ui.components.ModeSelectorDialog
+import com.example.calcstudiopro.navigation.activeModeRoute
+import com.example.calcstudiopro.finance.FinanceViewModel
+import com.example.calcstudiopro.finance.ui.financeDestinations
 import com.example.calcstudiopro.statistics.StatisticsRoute
 import com.example.calcstudiopro.statistics.StatisticsViewModel
 import com.example.calcstudiopro.statistics.StatisticsDatabase
@@ -141,6 +144,7 @@ class MainActivity : ComponentActivity() {
                 val functionAnalysisViewModel: FunctionAnalysisViewModel = viewModel()
                 val functionGraphNavigationViewModel: FunctionGraphNavigationViewModel = viewModel()
                 val functionGraphViewportMemory: FunctionGraphViewportMemory = viewModel()
+                val financeViewModel: FinanceViewModel = viewModel()
                 val appSettings by settingsViewModel.state.collectAsState()
                 val currentBackStackEntry by navController.currentBackStackEntryAsState()
                 var isModeSelectorVisible by remember { mutableStateOf(false) }
@@ -148,6 +152,7 @@ class MainActivity : ComponentActivity() {
                 var pendingCalculatorInput by remember { mutableStateOf<CalculatorInputRequest?>(null) }
                 Box(modifier = Modifier.fillMaxSize()) {
                     NavHost(navController = navController, startDestination = "calculator") {
+                        financeDestinations(navController, financeViewModel) { isModeSelectorVisible = true }
                         composable("calculator") {
                             CalculatorScreen(
                                 onOpenSettings = { navController.navigate("settings") },
@@ -287,10 +292,13 @@ class MainActivity : ComponentActivity() {
                     if (isModeSelectorVisible) {
                         ModeSelectorDialog(
                             modes = availableModes,
-                            selectedRoute = currentBackStackEntry?.destination?.route ?: "calculator",
+                            selectedRoute = activeModeRoute(currentBackStackEntry?.destination?.route),
                             onSelect = { mode ->
                                 isModeSelectorVisible = false
-                                if (mode.route != navController.currentBackStackEntry?.destination?.route) {
+                                val currentRoute = navController.currentBackStackEntry?.destination?.route
+                                if (mode.route == "finance" && activeModeRoute(currentRoute) == "finance") {
+                                    if (currentRoute != "finance") navController.popBackStack("finance", inclusive = false)
+                                } else if (mode.route != currentRoute) {
                                     navController.navigate(mode.route) {
                                         launchSingleTop = true
                                         popUpTo("calculator") { saveState = true }
