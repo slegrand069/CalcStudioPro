@@ -2,6 +2,7 @@ package com.example.calcstudiopro.finance
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -14,6 +15,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.time.Instant
+import java.nio.ByteBuffer
 import java.util.Base64
 
 class FinancePreferencesTest {
@@ -26,14 +28,14 @@ class FinancePreferencesTest {
         try {
             val first = FinancePreferences(PreferenceDataStoreFactory.create(scope = CoroutineScope(firstJob + Dispatchers.IO)) { path })
             assertEquals(FinanceSettings("€", 2, 4), first.data.first().settings)
-            val chosen = FinanceSettings("CHF", 3, 5)
+            val chosen = FinanceSettings("CHF", 1, 3)
             first.updateSettings(chosen)
             firstJob.cancelAndJoin()
             val restarted = FinancePreferences(PreferenceDataStoreFactory.create(scope = CoroutineScope(secondJob + Dispatchers.IO)) { path })
             assertEquals(chosen, restarted.data.first().settings)
             val number = "12.123456789".toBigDecimal()
-            assertEquals("12,123 CHF", formatFinanceValue(FinanceValue(number, FinanceUnit.AMOUNT), chosen))
-            assertEquals("12,12346 % effectif", formatFinanceValue(FinanceValue(number, FinanceUnit.EFFECTIVE_RATE), chosen))
+            assertEquals("12,1 CHF", formatFinanceValue(FinanceValue(number, FinanceUnit.AMOUNT), chosen))
+            assertEquals("12,123 %", formatFinanceValue(FinanceValue(number, FinanceUnit.EFFECTIVE_RATE), chosen))
             assertEquals("12.123456789", number.toPlainString())
             restarted.updateSettings(FinanceSettings())
             assertEquals(FinanceSettings(), restarted.data.first().settings)
@@ -41,6 +43,39 @@ class FinancePreferencesTest {
             firstJob.cancelAndJoin()
             secondJob.cancelAndJoin()
         }
+    }
+
+    @Test fun previousDisplaySettingsAreClampedWhenRead() = runBlocking {
+        val scope = SupervisorJob()
+        try {
+            val store = PreferenceDataStoreFactory.create(scope = CoroutineScope(scope + Dispatchers.IO)) {
+                folder.root.resolve("legacy.preferences_pb")
+            }
+            store.edit {
+                it[intPreferencesKey("amount_decimals")] = 12
+                it[intPreferencesKey("rate_decimals")] = 9
+            }
+            assertEquals(FinanceSettings(), FinancePreferences(store).data.first().settings)
+        } finally {
+            scope.cancelAndJoin()
+        }
+    }
+
+    @Test fun previousHistoryDisplaySettingsAreClampedWithoutChangingSavedValues() {
+        val sessions = FinanceSessions()
+        val tool = testTool()
+        sessions.edit(tool, "a", "1.234567890123")
+        sessions.edit(tool, "b", "2.2")
+        val entry = FinanceHistoryEntry.create(requireNotNull(sessions.validatedCalculation(tool)),
+            FinanceSettings(), Instant.EPOCH)
+        val encoded = FinanceHistoryCodec.encode(entry)
+        val payload = Base64.getDecoder().decode(encoded.substringAfterLast('|'))
+        ByteBuffer.wrap(payload).apply {
+            putInt(payload.size - 8, 12)
+            putInt(payload.size - 4, 8)
+        }
+        val legacy = encoded.substringBeforeLast('|') + "|" + Base64.getEncoder().encodeToString(payload)
+        assertEquals(entry, FinanceHistoryCodec.decode(legacy)?.entry)
     }
 
     @Test fun onlyExplicitValidationWritesAndHistorySurvivesReopeningWithinItsLimit() = runBlocking {

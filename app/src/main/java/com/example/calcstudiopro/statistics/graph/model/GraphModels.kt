@@ -46,7 +46,8 @@ data class GraphSeries(
     /** Palette slot, interpreted only by the renderer. */
     val colorIndex: Int = 0,
     val bars: List<GraphBar> = emptyList(),
-    val segments: List<GraphSegment> = emptyList()
+    val segments: List<GraphSegment> = emptyList(),
+    val dashed: Boolean = false
 )
 
 data class GraphSnapshot(

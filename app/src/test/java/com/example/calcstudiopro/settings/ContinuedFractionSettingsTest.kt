@@ -17,7 +17,7 @@ class ContinuedFractionSettingsTest {
         assertEquals(ContinuedFractionSettings.DEFAULT_TOLERANCE, defaults.tolerance, 0.0)
         assertEquals(10_000, defaults.maxDenominator)
         assertEquals(64, defaults.maxIterations)
-        assertEquals(ResultPresentation.FRACTION, defaults.resultPresentation)
+        assertEquals(ResultPresentation.DECIMAL, defaults.resultPresentation)
     }
 
     @Test

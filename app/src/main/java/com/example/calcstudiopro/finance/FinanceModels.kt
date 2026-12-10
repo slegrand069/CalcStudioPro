@@ -1,6 +1,7 @@
 package com.example.calcstudiopro.finance
 
 import java.math.BigDecimal
+import java.math.MathContext
 import java.math.RoundingMode
 
 enum class FinanceFamily(val id: String, val label: String, val subtitle: String) {
@@ -19,11 +20,12 @@ data class FinanceSettings(
 ) {
     init {
         require(isValidSymbol(currencySymbol))
-        require(amountDecimals in DECIMALS && rateDecimals in DECIMALS)
+        require(amountDecimals in AMOUNT_DECIMALS && rateDecimals in RATE_DECIMALS)
     }
 
     companion object {
-        val DECIMALS = 0..12
+        val AMOUNT_DECIMALS = 0..2
+        val RATE_DECIMALS = 0..4
 
         fun isValidSymbol(value: String): Boolean =
             value.isNotBlank() && value.length <= 8 && value.none(Char::isISOControl)
@@ -38,6 +40,7 @@ enum class FinanceUnit(val id: String, val label: String) {
     EFFECTIVE_RATE("effective-rate", "% effectif"),
     YEARS("years", "ans"),
     MONTHS("months", "mois"),
+    DAYS("days", "jours"),
     PERIODS("periods", "périodes");
 
     fun symbol(settings: FinanceSettings): String =
@@ -75,6 +78,7 @@ sealed interface FinanceResult {
     data object MultipleSolutions : FinanceResult
     data object Indeterminate : FinanceResult
     data object NumericalLimit : FinanceResult
+    data class Explained(val status: FinanceResult, val message: String) : FinanceResult
 }
 
 data class FinanceVariable(
@@ -98,7 +102,9 @@ data class FinanceTool(
     val engine: FinanceEngine? = null,
     val reversible: Boolean = true,
     val acceptsFlows: Boolean = false,
-    val optionValues: Map<String, Set<String>> = emptyMap()
+    val optionValues: Map<String, Set<String>> = emptyMap(),
+    val complementaryFields: Map<String, String> = emptyMap(),
+    val displayUnit: (FinanceVariable, Map<String, String>) -> FinanceUnit = { field, _ -> field.unit }
 ) {
     init {
         require(id.matches(Regex("[a-z0-9-]+")))
@@ -107,39 +113,81 @@ data class FinanceTool(
         require(accepts(initialInputs))
     }
 
+    fun isEditable(variableId: String, unknown: String?): Boolean =
+        variableId != unknown && variableId != complementaryFields[unknown]
+
     fun accepts(inputs: FinanceInputs): Boolean {
         val unknown = inputs.unknownId
         return (if (reversible) variables.any { it.id == unknown } else unknown == null) &&
             (acceptsFlows || inputs.flows.isEmpty()) &&
             inputs.options.all { (key, value) -> optionValues[key]?.contains(value) == true } &&
             inputs.values.all { (key, value) ->
-                key != unknown && variables.any {
-                    it.id == key && it.unit == value.unit && (it.allowNegative || value.number.signum() >= 0)
+                isEditable(key, unknown) && variables.any {
+                    it.id == key && displayUnit(it, inputs.options) == value.unit &&
+                        (it.allowNegative || value.number.signum() >= 0)
                 }
             }
     }
 }
 
 fun formatFinanceValue(value: FinanceValue, settings: FinanceSettings): String {
-    val number = formatFinanceNumber(value, settings)
-    val unit = value.unit.symbol(settings)
+    val number = presentFinanceNumber(value, settings).label
+    val unit = when {
+        value.unit == FinanceUnit.YEARS && value.number.abs() < BigDecimal("2") -> "an"
+        value.unit == FinanceUnit.DAYS && value.number.abs() < BigDecimal("2") -> "jour"
+        else -> financeDisplayUnit(value.unit, settings)
+    }
     return if (unit.isEmpty()) number else "$number $unit"
 }
 
-fun formatFinanceNumber(value: FinanceValue, settings: FinanceSettings): String {
+internal fun financeDisplayUnit(unit: FinanceUnit, settings: FinanceSettings): String = when (unit) {
+    FinanceUnit.NOMINAL_RATE, FinanceUnit.EFFECTIVE_RATE -> "%"
+    else -> unit.symbol(settings)
+}
+
+internal data class FinanceNumberPresentation(val text: String, val roundedToZero: Boolean) {
+    val label: String get() = if (roundedToZero) "≈ $text" else text
+}
+
+internal fun presentFinanceNumber(value: FinanceValue, settings: FinanceSettings): FinanceNumberPresentation {
     val decimals = when (value.unit) {
         FinanceUnit.AMOUNT -> settings.amountDecimals
         FinanceUnit.PERCENT, FinanceUnit.NOMINAL_RATE, FinanceUnit.EFFECTIVE_RATE -> settings.rateDecimals
-        else -> null
+        FinanceUnit.YEARS, FinanceUnit.MONTHS, FinanceUnit.DAYS, FinanceUnit.PERIODS, FinanceUnit.NUMBER -> 2
     }
     val number = value.number
     val integerDigits = number.precision().toLong() - number.scale()
+    if (number.signum() != 0 && integerDigits > 9) {
+        val scientific = BigDecimal(number.unscaledValue(), number.precision() - 1)
+            .round(MathContext(decimals + 1, RoundingMode.HALF_UP))
+        val exponent = integerDigits - 1 + if (scientific.abs() >= BigDecimal.TEN) 1 else 0
+        val mantissa = if (scientific.abs() >= BigDecimal.TEN) scientific.movePointLeft(1) else scientific
+        return FinanceNumberPresentation("${financeDecimalText(mantissa.stripTrailingZeros())}E$exponent", false)
+    }
     val display = when {
-        decimals == null || integerDigits > 1000 -> number
         number.signum() == 0 || integerDigits < -decimals -> BigDecimal.ZERO.setScale(decimals)
         else -> number.setScale(decimals, RoundingMode.HALF_UP)
     }
-    return financeDecimalText(display)
+    val unpadded = when (value.unit) {
+        FinanceUnit.AMOUNT, FinanceUnit.PERCENT, FinanceUnit.NOMINAL_RATE, FinanceUnit.EFFECTIVE_RATE -> display
+        else -> display.stripTrailingZeros()
+    }
+    val parts = unpadded.abs().toPlainString().split('.', limit = 2)
+    val whole = parts[0].reversed().chunked(3).joinToString("\u202F").reversed()
+    val negative = number.signum() < 0
+    val text = (if (negative) "-" else "") + whole + if (parts.size == 2) ",${parts[1]}" else ""
+    return FinanceNumberPresentation(text, number.signum() != 0 && display.signum() == 0)
+}
+
+internal fun normalizeFinanceDraft(text: String): String =
+    text.trim().replace(" ", "").replace("\u202F", "").replace("\u00A0", "").replace('−', '-')
+
+internal val incompleteFinanceNumber = Regex("[+-]?(?:[.,]|[0-9]+[.,]|[0-9.,]+[eE][+-]?)?")
+
+internal fun parseFinanceDraft(text: String): BigDecimal? {
+    val normalized = normalizeFinanceDraft(text)
+    if (incompleteFinanceNumber.matches(normalized)) return null
+    return normalized.replace(',', '.').toBigDecimalOrNull()
 }
 
 internal fun financeDecimalText(number: BigDecimal): String {

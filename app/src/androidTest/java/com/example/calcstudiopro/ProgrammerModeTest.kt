@@ -1,14 +1,18 @@
 package com.example.calcstudiopro
 
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.Assert.assertEquals
 
 class ProgrammerModeTest {
     @get:Rule
@@ -26,7 +30,7 @@ class ProgrammerModeTest {
 
         tapBase()
 
-        assertBase("BIN")
+        assertBase("B2")
         assertExpression("1010")
         assertResult("1010")
     }
@@ -34,7 +38,7 @@ class ProgrammerModeTest {
     @Test
     fun binaryModeDisablesDigitsOutsideTheBaseAndDecimalPoint() {
         tapBase()
-        assertBase("BIN")
+        assertBase("B2")
 
         composeRule.onNodeWithTag("calculator-key-2").assertIsNotEnabled()
         composeRule.onNodeWithTag("calculator-key-9").assertIsNotEnabled()
@@ -47,7 +51,7 @@ class ProgrammerModeTest {
     @Test
     fun shiftedHexDigitsEnterLettersAndAndMatchesTheDocumentedExample() {
         repeat(3) { tapBase() }
-        assertBase("HEX")
+        assertBase("B16")
 
         tap("6")
         tapShift()
@@ -89,7 +93,7 @@ class ProgrammerModeTest {
         assertResult("4")
 
         repeat(3) { tapBase() }
-        assertBase("HEX")
+        assertBase("B16")
         tapShiftedHex("1") // A
         tapShiftedHex("2") // B
         tap("AND")
@@ -116,6 +120,42 @@ class ProgrammerModeTest {
 
         tap("6")
         assertExpression("6")
+    }
+
+    @Test
+    fun allIndicatorSlotsStayInPlaceAndOnlyBaseRespondsOutsideB10() {
+        val selectors = listOf(
+            "calculator-angle-toggle", "calculator-number-format-toggle",
+            "calculator-result-presentation-toggle"
+        ).map { composeRule.onNodeWithTag(it) }
+        val base = composeRule.onNodeWithTag("calculator-base-toggle")
+        val indicators = selectors + base
+        val slots = indicators.map { it.fetchSemanticsNode().boundsInRoot }
+        val preferences = listOf("RAD", "SCI", "FRAC")
+
+        assertBase("B10")
+        selectors.forEach { it.assertIsEnabled().performClick() }
+        tap("1")
+        tap("0")
+        assertResult("10/1")
+
+        for ((label, value) in listOf("B2" to "1010", "B8" to "12", "B16" to "A")) {
+            tapBase()
+            assertBase(label)
+            assertResult(value)
+            assertEquals(slots, indicators.map { it.fetchSemanticsNode().boundsInRoot })
+            selectors.zip(preferences).forEach { (selector, preference) ->
+                selector.assertIsNotEnabled().performTouchInput { click() }
+                selector.assertTextEquals(preference)
+            }
+        }
+
+        tapBase()
+        assertBase("B10")
+        assertResult("10/1")
+        selectors.zip(preferences).forEach { (selector, preference) ->
+            selector.assertIsEnabled().assertTextEquals(preference)
+        }
     }
 
     private fun tapBase() {

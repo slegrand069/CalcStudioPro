@@ -29,7 +29,12 @@ import com.example.calcstudiopro.finance.FinanceHistoryRecord
 import com.example.calcstudiopro.finance.FinanceScreenState
 import com.example.calcstudiopro.finance.FinanceUnit
 import com.example.calcstudiopro.finance.FinanceValue
-import com.example.calcstudiopro.finance.financeDecimalText
+import com.example.calcstudiopro.finance.interest.EFFECTIVE
+import com.example.calcstudiopro.finance.interest.Frequency
+import com.example.calcstudiopro.finance.interest.InterestOptions
+import com.example.calcstudiopro.finance.interest.NOMINAL
+import com.example.calcstudiopro.finance.interest.RETURN
+import com.example.calcstudiopro.finance.interest.interestTool
 import com.example.calcstudiopro.finance.formatFinanceValue
 import java.time.Instant
 import java.time.ZoneId
@@ -129,25 +134,57 @@ internal fun FinanceHistoryDetails(
             return@FinanceLazyPage
         }
         val formatter: (FinanceValue) -> String = { formatFinanceValue(it, entry.displaySettings) }
+        val interest = InterestOptions.read(entry.inputs.options).takeIf { entry.toolId == interestTool.id }
+        val fieldLabel: (String) -> String = { key ->
+            if (interest == null) key else interestTool.variables.firstOrNull { it.id == key }?.label ?: when (key) {
+                NOMINAL -> if (interest.frequency == Frequency.CONTINUOUS) "Taux continu" else "Taux nominal annuel"
+                EFFECTIVE -> "Taux effectif annuel"
+                RETURN -> "Rendement global"
+                else -> key
+            }
+        }
         item {
             val family = FinanceFamily.entries.firstOrNull { it.id == entry.familyId }
             Text(family?.label ?: entry.familyId)
-            entry.inputs.unknownId?.let { Text("Variable calculée · $it") }
+            entry.inputs.unknownId?.let { Text("Variable calculée · ${fieldLabel(it)}") }
         }
         if (entry.inputs.values.isNotEmpty() || entry.inputs.options.isNotEmpty()) item {
             HistoryHeading("Données et options")
-            entry.inputs.values.forEach { (key, value) -> Text("$key · ${formatter(value)}") }
-            entry.inputs.options.forEach { (key, value) -> Text("$key · $value") }
+            entry.inputs.values.forEach { (key, value) -> Text("${fieldLabel(key)} · ${formatter(value)}") }
+            if (interest == null) entry.inputs.options.forEach { (key, value) -> Text("$key · $value") }
+            else {
+                Text(if (interest.simple) "Intérêts simples" else "Intérêts composés")
+                Text("Durée en ${interest.duration.label} · ${interest.days} jours/an")
+                if (!interest.simple) {
+                    val rate = when {
+                        interest.effective -> "taux effectif"
+                        interest.frequency == Frequency.CONTINUOUS -> "taux continu"
+                        else -> "taux nominal"
+                    }
+                    Text("Capitalisation ${interest.frequency.label.lowercase()} · $rate")
+                    if (interest.frequency != Frequency.CONTINUOUS) {
+                        Text(if (interest.prorata) "Périodes fractionnaires au prorata simple"
+                            else "Périodes fractionnaires exponentielles")
+                    }
+                }
+                val granularity = Frequency.entries.firstOrNull { it.name == interest.granularity }?.label
+                    ?: "Période de capitalisation"
+                Text("Tableau · $granularity")
+                if (interest.showComparison) Text(
+                    if (interest.nominalComparison) "Graphique · comparaison à taux nominal commun"
+                    else "Graphique · comparaison à taux effectif commun"
+                )
+            }
         }
         if (entry.inputs.flows.isNotEmpty()) {
             item { HistoryHeading("Flux") }
             items(entry.inputs.flows) { flow ->
-                Text("Période ${financeDecimalText(flow.period)} · ${formatter(FinanceValue(flow.amount, FinanceUnit.AMOUNT))}")
+                Text("Période ${formatter(FinanceValue(flow.period, FinanceUnit.NUMBER))} · ${formatter(FinanceValue(flow.amount, FinanceUnit.AMOUNT))}")
             }
         }
         item {
             HistoryHeading(if (entry.result.approximate) "Résultats approchés" else "Résultats")
-            entry.result.values.forEach { (key, value) -> Text("$key · ${formatter(value)}") }
+            entry.result.values.forEach { (key, value) -> Text("${fieldLabel(key)} · ${formatter(value)}") }
         }
     }
 }

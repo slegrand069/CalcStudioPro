@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import java.io.IOException
+import com.example.calcstudiopro.finance.interest.interestTool
 
 data class FinanceScreenState(
     val saved: FinanceSavedData? = null,
@@ -19,8 +20,7 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
     private val preferences = FinancePreferences(application)
     internal val sessions = FinanceSessions()
 
-    // FIN01 will register the first tools here, by stable ID.
-    internal val tools: Map<String, FinanceTool> = emptyMap()
+    internal val tools = mapOf(interestTool.id to interestTool)
 
     private val mutableState = MutableStateFlow(FinanceScreenState())
     val state = mutableState.asStateFlow()

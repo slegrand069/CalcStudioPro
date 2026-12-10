@@ -34,7 +34,8 @@ import com.example.calcstudiopro.finance.FinanceSettings
 import com.example.calcstudiopro.finance.FinanceTable
 import com.example.calcstudiopro.finance.FinanceUnit
 import com.example.calcstudiopro.finance.FinanceValue
-import com.example.calcstudiopro.finance.formatFinanceNumber
+import com.example.calcstudiopro.finance.presentFinanceNumber
+import com.example.calcstudiopro.finance.financeCsvName
 import com.example.calcstudiopro.ui.components.TableCell
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -44,16 +45,18 @@ import java.io.IOException
 @Composable
 internal fun FinanceTableScreen(
     title: String,
-    table: FinanceTable,
+    table: FinanceTable?,
     settings: FinanceSettings,
     onMode: () -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    exportNature: String,
+    controls: @Composable () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var message by remember { mutableStateOf<String?>(null) }
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
-        if (uri != null) scope.launch {
+        if (uri != null && table != null) scope.launch {
             message = try {
                 withContext(Dispatchers.IO) {
                     val stream = context.contentResolver.openOutputStream(uri) ?: throw IOException()
@@ -72,9 +75,12 @@ internal fun FinanceTableScreen(
     }
     FinanceScaffold(title, onMode, onBack) { modifier ->
         Column(modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = { export.launch("CalcStudioPro.csv") }) { Text("Exporter en CSV") }
+            controls()
+            TextButton(
+                enabled = table != null, onClick = { export.launch(financeCsvName(exportNature)) }
+            ) { Text("Exporter en CSV") }
             FinanceMessage(message) { message = null }
-            FinanceTableBody(table, settings, Modifier.weight(1f))
+            if (table != null) FinanceTableBody(table, settings, Modifier.weight(1f))
         }
     }
 }
@@ -101,7 +107,9 @@ internal fun FinanceTableBody(table: FinanceTable, settings: FinanceSettings, mo
                         val column = table.columns[columnIndex]
                         val value = when (cell) {
                             is FinanceCell.Label -> cell.text
-                            is FinanceCell.Number -> formatFinanceNumber(FinanceValue(cell.value, column.unit ?: FinanceUnit.NUMBER), settings)
+                            is FinanceCell.Number -> presentFinanceNumber(
+                                FinanceValue(cell.value, column.unit ?: FinanceUnit.NUMBER), settings
+                            ).label
                             FinanceCell.Empty -> ""
                         }
                         TableCell(

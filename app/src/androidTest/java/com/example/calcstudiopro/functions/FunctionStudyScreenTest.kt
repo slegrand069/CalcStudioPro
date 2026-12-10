@@ -32,6 +32,7 @@ import com.example.calcstudiopro.functions.domain.FunctionStudy
 import com.example.calcstudiopro.functions.domain.StudyValidationResult
 import com.example.calcstudiopro.ui.theme.CalcStudioProTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -39,11 +40,12 @@ class FunctionStudyScreenTest {
     @get:Rule val composeRule = createComposeRule()
 
     @Test fun allSixEmptySlotsAndFutureActionsFitOnScreen() {
+        val state = FunctionStudyUiState(study = FunctionStudy.newWorkingSession())
         composeRule.setContent {
             CalcStudioProTheme {
                 FunctionStudyScreen(
-                    state = FunctionStudyUiState(study = FunctionStudy.newWorkingSession()),
-                    onBack = {},
+                    state = state,
+                    onMode = {},
                     onChooseColor = { _, _ -> },
                     onToggleVisibility = {}
                 )
@@ -60,12 +62,13 @@ class FunctionStudyScreenTest {
     }
 
     @Test fun analysisEntryInvokesTheSharedStudyNavigationCallback() {
+        val state = FunctionStudyUiState(study = FunctionStudy.newWorkingSession())
         var opened = false
         composeRule.setContent {
             CalcStudioProTheme {
                 FunctionStudyScreen(
-                    state = FunctionStudyUiState(study = FunctionStudy.newWorkingSession()),
-                    onBack = {}, onChooseColor = { _, _ -> }, onToggleVisibility = {},
+                    state = state,
+                    onMode = {}, onChooseColor = { _, _ -> }, onToggleVisibility = {},
                     onOpenAnalysis = { opened = true }
                 )
             }
@@ -84,7 +87,7 @@ class FunctionStudyScreenTest {
             CalcStudioProTheme {
                 FunctionStudyScreen(
                     state = FunctionStudyUiState(study = study),
-                    onBack = {},
+                    onMode = {},
                     onChooseColor = { _, _ -> },
                     onToggleVisibility = {}
                 )
@@ -95,13 +98,14 @@ class FunctionStudyScreenTest {
     }
 
     @Test fun paletteContainsTwelveColorsInThreeColumnsAndAppliesOnlyToTheOpenedSlot() {
+        val state = FunctionStudyUiState(study = FunctionStudy.newWorkingSession())
         var selectedSlot: FunctionSlotId? = null
         var selectedColor: FunctionColor? = null
         composeRule.setContent {
             CalcStudioProTheme {
                 FunctionStudyScreen(
-                    state = FunctionStudyUiState(study = FunctionStudy.newWorkingSession()),
-                    onBack = {},
+                    state = state,
+                    onMode = {},
                     onChooseColor = { slot, color -> selectedSlot = slot; selectedColor = color },
                     onToggleVisibility = {}
                 )
@@ -121,12 +125,13 @@ class FunctionStudyScreenTest {
     }
 
     @Test fun visibilityToggleIsAvailableForAnEmptyFunction() {
+        val state = FunctionStudyUiState(study = FunctionStudy.newWorkingSession())
         var toggled: FunctionSlotId? = null
         composeRule.setContent {
             CalcStudioProTheme {
                 FunctionStudyScreen(
-                    state = FunctionStudyUiState(study = FunctionStudy.newWorkingSession()),
-                    onBack = {},
+                    state = state,
+                    onMode = {},
                     onChooseColor = { _, _ -> },
                     onToggleVisibility = { toggled = it }
                 )
@@ -142,7 +147,7 @@ class FunctionStudyScreenTest {
             CalcStudioProTheme {
                 FunctionStudyScreen(
                     state = FunctionStudyUiState(loadError = "La session n’a pas pu être chargée."),
-                    onBack = {},
+                    onMode = {},
                     onChooseColor = { _, _ -> },
                     onToggleVisibility = {}
                 )
@@ -169,7 +174,8 @@ class FunctionStudyScreenTest {
         val screenBottom = composeRule.onRoot().fetchSemanticsNode().boundsInRoot.bottom
         for (row in 0..6) for (column in 0..4) {
             val bounds = composeRule.onNodeWithTag("key-$row-$column").fetchSemanticsNode().boundsInRoot
-            assert(bounds.top >= 0f && bounds.bottom <= screenBottom) { "Key $row/$column is outside screen: $bounds / $screenBottom" }
+            assertTrue("Key $row/$column is outside screen: $bounds / $screenBottom",
+                bounds.top >= 0f && bounds.bottom <= screenBottom)
         }
         composeRule.onNodeWithTag("editor-back").assertIsDisplayed()
         composeRule.onNodeWithTag("editor-expression-area").assertIsDisplayed()
@@ -225,11 +231,11 @@ class FunctionStudyScreenTest {
         val field = composeRule.onNodeWithTag("editor-expression")
         field.performTextInputSelection(TextRange(0, 1))
         field.performSemanticsAction(SemanticsActions.CopyText) { copy ->
-            assert(copy()) { "Copy action was not available" }
+            assertTrue("Copy action was not available", copy())
         }
         field.performTextInputSelection(TextRange(3))
         field.performSemanticsAction(SemanticsActions.PasteText) { paste ->
-            assert(paste()) { "Paste action was not available" }
+            assertTrue("Paste action was not available", paste())
         }
         field.assertTextEquals("x+1x")
         composeRule.onNodeWithTag("ime-visible").assertTextEquals("false")

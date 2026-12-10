@@ -66,8 +66,8 @@ class FinancePreferences(private val store: DataStore<Preferences>) {
         val defaults = FinanceSettings()
         return FinanceSettings(
             get(SYMBOL)?.takeIf(FinanceSettings::isValidSymbol) ?: defaults.currencySymbol,
-            get(AMOUNT_DECIMALS)?.takeIf { it in FinanceSettings.DECIMALS } ?: defaults.amountDecimals,
-            get(RATE_DECIMALS)?.takeIf { it in FinanceSettings.DECIMALS } ?: defaults.rateDecimals
+            get(AMOUNT_DECIMALS)?.takeIf { it >= 0 }?.coerceAtMost(FinanceSettings.AMOUNT_DECIMALS.last) ?: defaults.amountDecimals,
+            get(RATE_DECIMALS)?.takeIf { it >= 0 }?.coerceAtMost(FinanceSettings.RATE_DECIMALS.last) ?: defaults.rateDecimals
         )
     }
 

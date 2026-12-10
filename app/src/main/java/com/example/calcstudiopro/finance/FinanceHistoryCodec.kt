@@ -64,7 +64,15 @@ internal object FinanceHistoryCodec {
                 }
                 val flows = List(input.readCount()) { FinanceFlow(input.readDecimal(), input.readDecimal()) }
                 val result = FinanceResult.Available(input.readValues(), input.readBoolean())
-                val settings = FinanceSettings(input.readUTF(), input.readInt(), input.readInt())
+                val symbol = input.readUTF()
+                val amountDecimals = input.readInt()
+                val rateDecimals = input.readInt()
+                require(amountDecimals in 0..12 && rateDecimals in 0..12)
+                val settings = FinanceSettings(
+                    symbol,
+                    amountDecimals.coerceAtMost(FinanceSettings.AMOUNT_DECIMALS.last),
+                    rateDecimals.coerceAtMost(FinanceSettings.RATE_DECIMALS.last)
+                )
                 require(input.read() == -1)
                 FinanceHistoryEntry(
                     record.id, record.timestamp, family, tool, label,

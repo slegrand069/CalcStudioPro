@@ -209,8 +209,8 @@ internal fun FinanceSettingsScreen(
         var rate by rememberSaveable(current.rateDecimals) { mutableStateOf(current.rateDecimals.toString()) }
         val cleanSymbol = symbol.trim()
         val validSymbol = FinanceSettings.isValidSymbol(cleanSymbol)
-        val amountNumber = amount.toIntOrNull()?.takeIf { it in FinanceSettings.DECIMALS }
-        val rateNumber = rate.toIntOrNull()?.takeIf { it in FinanceSettings.DECIMALS }
+        val amountNumber = amount.toIntOrNull()?.takeIf { it in FinanceSettings.AMOUNT_DECIMALS }
+        val rateNumber = rate.toIntOrNull()?.takeIf { it in FinanceSettings.RATE_DECIMALS }
         val edited = if (validSymbol && amountNumber != null && rateNumber != null)
             FinanceSettings(cleanSymbol, amountNumber, rateNumber) else null
         OutlinedTextField(
@@ -220,8 +220,8 @@ internal fun FinanceSettingsScreen(
                 Text(if (validSymbol) "Convention d’affichage des montants." else "Saisissez un symbole de 1 à 8 caractères.")
             }
         )
-        DecimalSetting("Décimales des montants", amount, amountNumber != null) { amount = it }
-        DecimalSetting("Décimales des taux", rate, rateNumber != null) { rate = it }
+        DecimalSetting("Décimales des montants", amount, FinanceSettings.AMOUNT_DECIMALS) { amount = it }
+        DecimalSetting("Décimales des taux", rate, FinanceSettings.RATE_DECIMALS) { rate = it }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilledTonalButton(
                 onClick = {
@@ -246,11 +246,12 @@ internal fun FinanceSettingsScreen(
 }
 
 @Composable
-private fun DecimalSetting(label: String, value: String, valid: Boolean, edit: (String) -> Unit) {
+private fun DecimalSetting(label: String, value: String, allowed: IntRange, edit: (String) -> Unit) {
+    val valid = value.toIntOrNull()?.let { it in allowed } == true
     OutlinedTextField(
         value, edit, Modifier.fillMaxWidth().bringFocusedFieldIntoView(),
         label = { Text(label) }, singleLine = true, isError = !valid,
-        supportingText = if (valid) null else ({ Text("Choisissez une valeur de 0 à 12.") }),
+        supportingText = if (valid) null else ({ Text("Choisissez une valeur de ${allowed.first} à ${allowed.last}.") }),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
     )
 }

@@ -36,7 +36,7 @@ class SettingsRepositoryTest {
         val repository = createRepository()
         assertEquals(AppSettings(), repository.settings.first())
         val expected = AppSettings(
-            ContinuedFractionSettings(1e-8, 500, 32, ResultPresentation.DECIMAL),
+            ContinuedFractionSettings(1e-8, 500, 32, ResultPresentation.FRACTION),
             com.example.calcstudiopro.domain.AngleUnit.RADIANS,
             CalculatorNotation.SCIENTIFIC
         )

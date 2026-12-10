@@ -3,12 +3,10 @@ package com.example.calcstudiopro.finance.ui
 import android.content.ClipData
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -18,10 +16,13 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.testTag
@@ -35,7 +36,11 @@ import com.example.calcstudiopro.finance.FinanceSettings
 import com.example.calcstudiopro.finance.FinanceTool
 import com.example.calcstudiopro.finance.FinanceVariable
 import com.example.calcstudiopro.finance.FinanceViewModel
-import com.example.calcstudiopro.finance.formatFinanceNumber
+import com.example.calcstudiopro.finance.FinanceValue
+import com.example.calcstudiopro.finance.FinanceNumberPresentation
+import com.example.calcstudiopro.finance.financeDisplayUnit
+import com.example.calcstudiopro.finance.parseFinanceDraft
+import com.example.calcstudiopro.finance.presentFinanceNumber
 import com.example.calcstudiopro.finance.formatFinanceValue
 import com.example.calcstudiopro.ui.components.bringFocusedFieldIntoView
 import kotlinx.coroutines.launch
@@ -66,7 +71,6 @@ internal fun FinanceToolScreen(
     }
 }
 
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun FinanceForm(
     tool: FinanceTool,
@@ -77,6 +81,10 @@ internal fun FinanceForm(
     onReset: () -> Unit,
     onValidate: () -> Unit,
     onUnderstand: (() -> Unit)? = null,
+    validateLabel: String = "Valider le calcul",
+    resultLabel: (String) -> String? = { it },
+    onTable: (() -> Unit)? = null,
+    onGraph: (() -> Unit)? = null,
     additionalInputs: @Composable () -> Unit = {}
 ) {
     val clipboard = LocalClipboard.current
@@ -88,16 +96,21 @@ internal fun FinanceForm(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         tool.variables.forEach { variable ->
-            val selected = !form.isEditable(variable.id)
+            val selected = variable.id == form.unknownId
+            val calculated = !tool.isEditable(variable.id, form.unknownId)
+            val unit = tool.displayUnit(variable, form.options)
+            val draft = if (calculated) "" else form.drafts[variable.id].orEmpty()
+            val numericalValue = if (calculated) current?.values?.get(variable.id)
+            else parseFinanceDraft(draft)?.let { FinanceValue(it, unit) }
             FinanceVariableInput(
                 variable, selected,
-                value = if (selected) current?.values?.get(variable.id)?.let {
-                    formatFinanceNumber(it, settings)
-                }.orEmpty() else form.drafts[variable.id].orEmpty(),
-                symbol = variable.unit.symbol(settings),
+                draft = draft,
+                presentation = numericalValue?.let { presentFinanceNumber(it, settings) },
+                symbol = financeDisplayUnit(unit, settings),
                 error = invalid?.fields?.get(variable.id),
                 onSelect = if (tool.reversible) ({ onSelect(variable.id) }) else null,
-                onEdit = { onEdit(variable.id, it) }
+                onEdit = { onEdit(variable.id, it) },
+                readOnly = calculated
             )
         }
     }
@@ -110,56 +123,76 @@ internal fun FinanceForm(
         FinanceResult.MultipleSolutions -> "Plusieurs solutions possibles."
         FinanceResult.Indeterminate -> "Résultat indéterminé."
         FinanceResult.NumericalLimit -> "Limite du calcul numérique atteinte."
+        is FinanceResult.Explained -> result.message
     }
     statusText?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
     current?.values?.forEach { (id, value) ->
-        if (id != form.unknownId) {
-            val label = tool.variables.firstOrNull { it.id == id }?.label ?: id
+        if (id != form.unknownId && id != tool.complementaryFields[form.unknownId]) {
+            val label = resultLabel(id)?.let { tool.variables.firstOrNull { field -> field.id == id }?.label ?: it }
+                ?: return@forEach
             Text("$label · ${formatFinanceValue(value, settings)}")
         }
     }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilledTonalButton(onClick = onValidate, enabled = current != null) { Text("Valider le calcul") }
-        TextButton(
-            enabled = current != null,
-            onClick = {
-                if (current != null) {
-                    val primary = current.values[form.unknownId]
-                    val text = primary?.number?.toString()?.replace('.', ',') ?: current.values.entries.joinToString("\n") {
-                        "${it.key}\t${it.value.number.toString().replace('.', ',')}"
-                    }
-                    scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Résultat financier", text))) }
+    FinanceFormActions(
+        enabled = current != null,
+        onTable = onTable, onGraph = onGraph, onUnderstand = onUnderstand,
+        saveLabel = validateLabel, onSave = onValidate, onReset = onReset,
+        onCopy = {
+            if (current != null) {
+                val primary = current.values[form.unknownId]
+                val text = primary?.number?.toString()?.replace('.', ',') ?: current.values.entries.joinToString("\n") {
+                    "${it.key}\t${it.value.number.toString().replace('.', ',')}"
                 }
+                scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Résultat financier", text))) }
             }
-        ) { Text("Copier le résultat") }
-        TextButton(onClick = onReset) { Text("Réinitialiser") }
-        onUnderstand?.let { TextButton(onClick = it) { Text("Comprendre") } }
-    }
+        }
+    )
 }
 
 @Composable
 internal fun FinanceVariableInput(
     variable: FinanceVariable,
     selected: Boolean,
-    value: String,
+    draft: String,
+    presentation: FinanceNumberPresentation?,
     symbol: String,
     error: String?,
     onSelect: (() -> Unit)?,
-    onEdit: (String) -> Unit
+    onEdit: (String) -> Unit,
+    readOnly: Boolean = selected
 ) {
+    var editing by remember(variable.id, readOnly, symbol) { mutableStateOf(false) }
+    val value = when {
+        editing && !readOnly -> draft
+        readOnly -> presentation?.label.orEmpty()
+        else -> presentation?.text ?: draft
+    }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         if (onSelect != null) {
             RadioButton(selected, onSelect, modifier = Modifier
                 .testTag("finance-unknown-${variable.id}")
                 .semantics { contentDescription = "Calculer ${variable.label}" })
         }
-        val supporting = error ?: variable.explanation
+        val supporting = error ?: if (presentation?.roundedToZero == true)
+            "Valeur non nulle avant arrondi" else variable.explanation
         OutlinedTextField(
-            value, onEdit, Modifier.weight(1f).bringFocusedFieldIntoView().testTag("finance-value-${variable.id}"),
-            label = { Text(if (selected) "${variable.label} à calculer" else variable.label) },
+            value,
+            onValueChange = { edited ->
+                if (!readOnly && edited != value) {
+                    editing = true
+                    onEdit(edited)
+                }
+            },
+            modifier = Modifier.weight(1f).onFocusChanged { if (!it.isFocused) editing = false }
+                .bringFocusedFieldIntoView().testTag("finance-value-${variable.id}"),
+            label = { Text(when {
+                selected -> "${variable.label} à calculer"
+                readOnly -> "${variable.label} · calculé"
+                else -> variable.label
+            }) },
             suffix = if (symbol.isEmpty()) null else ({ Text(symbol) }),
             supportingText = supporting?.let { { Text(it) } },
-            readOnly = selected,
+            readOnly = readOnly,
             singleLine = true,
             isError = error != null,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -170,9 +203,9 @@ internal fun FinanceVariableInput(
                 else MaterialTheme.colorScheme.surface
             )
         )
-        if (variable.allowNegative && !selected) {
+        if (variable.allowNegative && !readOnly) {
             TextButton(
-                onClick = { onEdit(if (value.startsWith("-") || value.startsWith("−")) value.drop(1) else "-" + value.removePrefix("+")) },
+                onClick = { onEdit(if (draft.startsWith("-") || draft.startsWith("−")) draft.drop(1) else "-" + draft.removePrefix("+")) },
                 modifier = Modifier.semantics { contentDescription = "Changer le signe de ${variable.label}" }
             ) { Text("±") }
         }

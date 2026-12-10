@@ -51,7 +51,9 @@ fun DrawScope.drawGraph(
     viewport: GraphViewport,
     selection: GraphSelection?,
     style: GraphRenderStyle,
-    textMeasurer: androidx.compose.ui.text.TextMeasurer
+    textMeasurer: androidx.compose.ui.text.TextMeasurer,
+    xTickLabel: ((Double) -> String)? = null,
+    yTickLabel: ((Double) -> String)? = null
 ) {
     val plot = plotRectForCanvas(size.width.toDouble(), size.height.toDouble(), density.toDouble())
     val transform = GraphTransform(viewport, plot)
@@ -75,12 +77,12 @@ fun DrawScope.drawGraph(
     if (snapshot.showXAxis) drawLine(style.axisColor, Offset(plot.left.toFloat(), (plot.top + plot.height).toFloat()), Offset((plot.left + plot.width).toFloat(), (plot.top + plot.height).toFloat()), 1.5f)
 
     if (snapshot.showTicks && snapshot.showXAxis) xTicks.forEach { tick ->
-        val measured = textMeasurer.measure(AnnotatedString(tick.label), tickStyle)
+        val measured = textMeasurer.measure(AnnotatedString(xTickLabel?.invoke(tick.value) ?: tick.label), tickStyle)
         val x = transform.dataToScreen(DataPoint(tick.value, viewport.y.minimum)).x
         drawText(measured, topLeft = Offset((x - measured.size.width / 2.0).toFloat(), (plot.top + plot.height + 4.0 * density).toFloat()))
     }
     if (snapshot.showTicks && snapshot.showYAxis) yTicks.forEach { tick ->
-        val measured = textMeasurer.measure(AnnotatedString(tick.label), tickStyle)
+        val measured = textMeasurer.measure(AnnotatedString(yTickLabel?.invoke(tick.value) ?: tick.label), tickStyle)
         val y = transform.dataToScreen(DataPoint(viewport.x.minimum, tick.value)).y
         drawText(measured, topLeft = Offset((plot.left - measured.size.width - 6.0 * density).toFloat(), (y - measured.size.height / 2.0).toFloat()))
     }
@@ -141,7 +143,10 @@ private fun DrawScope.drawSeries(
                     if (index == 0) path.moveTo(screen.x.toFloat(), screen.y.toFloat())
                     else path.lineTo(screen.x.toFloat(), screen.y.toFloat())
                 }
-                drawPath(path, color, style = Stroke(width = style.lineWidthDp.dp.toPx()))
+                val dash = if (series.dashed) androidx.compose.ui.graphics.PathEffect.dashPathEffect(
+                    floatArrayOf(7.dp.toPx(), 5.dp.toPx())
+                ) else null
+                drawPath(path, color, style = Stroke(width = style.lineWidthDp.dp.toPx(), pathEffect = dash))
             }
         }
     }

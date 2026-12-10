@@ -41,7 +41,7 @@ fun recallFinanceEntry(
 ): FinanceRecall {
     val entry = record.entry ?: return FinanceRecall.Incompatible
     val tool = tools[entry.toolId]?.takeIf { it.engine != null } ?: return FinanceRecall.Unavailable
-    val missingInput = tool.variables.any { it.id != entry.inputs.unknownId && it.id !in entry.inputs.values }
+    val missingInput = tool.variables.any { tool.isEditable(it.id, entry.inputs.unknownId) && it.id !in entry.inputs.values }
     val missingOption = !entry.inputs.options.keys.containsAll(tool.initialInputs.options.keys)
     if (tool.family.id != entry.familyId || missingInput || missingOption || sessions.load(tool, entry.inputs) == null) {
         return FinanceRecall.Incompatible

@@ -11,6 +11,8 @@ import com.example.calcstudiopro.finance.FinanceRecall
 import com.example.calcstudiopro.finance.FinanceSettings
 import com.example.calcstudiopro.finance.FinanceViewModel
 import com.example.calcstudiopro.finance.recallFinanceEntry
+import com.example.calcstudiopro.finance.interest.InterestOptions
+import com.example.calcstudiopro.finance.interest.interestTool
 
 internal fun NavGraphBuilder.financeDestinations(
     navController: NavHostController,
@@ -19,7 +21,10 @@ internal fun NavGraphBuilder.financeDestinations(
     onMode: () -> Unit
 ) {
     val back: () -> Unit = { navController.popBackStack() }
-    val openTool: (String) -> Unit = { navController.navigate("finance/tool/$it") }
+    val interestRoute = "finance/family/${FinanceFamily.INTEREST.id}"
+    val openTool: (String) -> Unit = {
+        navController.navigate(if (it == interestTool.id) interestRoute else "finance/tool/$it")
+    }
 
     composable("finance") {
         FinanceHomeScreen(
@@ -33,7 +38,24 @@ internal fun NavGraphBuilder.financeDestinations(
 
     composable("finance/family/{familyId}") { entry ->
         val family = FinanceFamily.entries.firstOrNull { it.id == entry.arguments?.getString("familyId") }
-        FinanceFamilyScreen(family, viewModel.tools.values.filter { it.family == family }, onMode, back, openTool)
+        if (family == FinanceFamily.INTEREST) {
+            InterestToolScreen(
+                viewModel, onMode, back,
+                onTable = { navController.navigate("$interestRoute/table") },
+                onGraph = { navController.navigate("$interestRoute/graph") },
+                onUnderstand = { navController.navigate("$interestRoute/understand") }
+            )
+        } else FinanceFamilyScreen(family, viewModel.tools.values.filter { it.family == family }, onMode, back, openTool)
+    }
+
+    composable("$interestRoute/table") { InterestTableRoute(viewModel, onMode, back) }
+    composable("$interestRoute/graph") { InterestGraphRoute(viewModel, onMode, back) }
+    composable("$interestRoute/understand") {
+        val state by viewModel.state.collectAsState()
+        val option = InterestOptions.read(viewModel.sessions.state(interestTool).options)
+        FinanceEducationScreen(interestEducation(option), state.saved?.settings ?: FinanceSettings(), onMode, back) {
+            it.load(interestTool, viewModel.sessions) != null
+        }
     }
 
     composable("finance/settings") {

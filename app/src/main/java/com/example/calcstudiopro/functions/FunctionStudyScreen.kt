@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FolderOpen
@@ -56,7 +56,7 @@ import com.example.calcstudiopro.functions.domain.FunctionStudy
 @Composable
 fun FunctionStudyRoute(
     viewModel: FunctionStudyViewModel,
-    onBack: () -> Unit,
+    onMode: () -> Unit,
     onOpenStudies: () -> Unit = {},
     onOpenEditor: (FunctionSlotId) -> Unit = {},
     onOpenGraph: () -> Unit = {},
@@ -66,7 +66,7 @@ fun FunctionStudyRoute(
     val state by viewModel.state.collectAsState()
     FunctionStudyScreen(
         state = state,
-        onBack = onBack,
+        onMode = onMode,
         onOpenStudies = onOpenStudies,
         onChooseColor = viewModel::chooseColor,
         onToggleVisibility = viewModel::toggleVisibility,
@@ -80,7 +80,7 @@ fun FunctionStudyRoute(
 @Composable
 fun FunctionStudyScreen(
     state: FunctionStudyUiState,
-    onBack: () -> Unit,
+    onMode: () -> Unit,
     onOpenStudies: () -> Unit = {},
     onChooseColor: (FunctionSlotId, FunctionColor) -> Unit,
     onToggleVisibility: (FunctionSlotId) -> Unit,
@@ -98,12 +98,9 @@ fun FunctionStudyScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth().height(40.dp),
+                modifier = Modifier.fillMaxWidth().height(48.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = onBack, modifier = Modifier.size(40.dp).testTag("functions-back")) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Retour")
-                }
                 Text(
                     text = "Fonctions",
                     style = MaterialTheme.typography.titleLarge,
@@ -114,6 +111,7 @@ fun FunctionStudyScreen(
                 IconButton(onClick = onOpenStudies, modifier = Modifier.size(40.dp).testTag("functions-studies")) {
                     Icon(Icons.Default.FolderOpen, contentDescription = "Études")
                 }
+                TextButton(onClick = onMode, modifier = Modifier.testTag("functions-mode")) { Text("MODE") }
             }
 
             Text(

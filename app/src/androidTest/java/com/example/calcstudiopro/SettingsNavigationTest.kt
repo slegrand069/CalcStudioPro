@@ -95,15 +95,62 @@ class SettingsNavigationTest {
     }
 
     @Test
-    fun decimalPresentationKeepsShiftEqualsInDecimalMode() {
-        composeRule.onNodeWithTag("calculator-result-presentation-toggle").performClick()
-
+    fun shiftEqualsIsTemporaryInBothPresentations() {
         enterOneThirdAndEvaluate()
-        tap("Shift")
-        tap("=")
+        val presentation = composeRule.onNodeWithTag("calculator-result-presentation-toggle")
+        presentation.assertTextEquals("DEC")
+        shiftEquals()
+        assertResult("1/3")
+        presentation.assertTextEquals("DEC")
 
+        presentation.performClick()
+        assertResult("1/3")
+        shiftEquals()
         assertResult("0.3333333333")
+        presentation.assertTextEquals("FRAC")
+        shiftEquals()
+        assertResult("1/3")
         composeRule.onNodeWithTag("calculator-expression").assertTextEquals("1÷3")
+    }
+
+    @Test
+    fun permanentPresentationFormatsLiveAndValidatedResultsWithoutChangingExpression() {
+        listOf("1", "÷", "3", "+", "1", "÷", "4").forEach(::tap)
+        val presentation = composeRule.onNodeWithTag("calculator-result-presentation-toggle")
+        assertResult("0.5833333333")
+        repeat(3) {
+            presentation.performClick()
+            assertResult("7/12")
+            presentation.performClick()
+            assertResult("0.5833333333")
+        }
+        presentation.performClick()
+        tap("=")
+        assertResult("7/12")
+        composeRule.onNodeWithTag("calculator-expression").assertTextEquals("1÷3+1÷4")
+
+        composeRule.activityRule.scenario.recreate()
+        presentation.assertTextEquals("FRAC")
+        assertResult("7/12")
+        presentation.performClick()
+        assertResult("0.5833333333")
+    }
+
+    @Test
+    fun fractionHasPriorityOverSciAndFailureFallsBackToSci() {
+        composeRule.onNodeWithTag("calculator-settings").performClick()
+        composeRule.onNodeWithTag("settings-max-denominator").performTextClearance()
+        composeRule.onNodeWithTag("settings-max-denominator").performTextInput("4")
+        composeRule.onNodeWithTag("settings-back").performClick()
+        composeRule.onNodeWithTag("calculator-result-presentation-toggle").performClick()
+        val notation = composeRule.onNodeWithTag("calculator-number-format-toggle")
+        notation.performClick()
+        listOf("1", "0", "0", "0", "÷", "3").forEach(::tap)
+        assertResult("1000/3")
+        tap("AC")
+        listOf("1", "0", "0", "0", "1", "÷", "8").forEach(::tap)
+        assertResult("1,250125 × 10³")
+        notation.assertTextEquals("SCI")
     }
 
     @Test
@@ -162,6 +209,11 @@ class SettingsNavigationTest {
         tap("1")
         tap("÷")
         tap("3")
+        tap("=")
+    }
+
+    private fun shiftEquals() {
+        tap("Shift")
         tap("=")
     }
 

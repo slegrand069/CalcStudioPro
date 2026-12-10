@@ -218,7 +218,7 @@ class MainActivity : ComponentActivity() {
                         composable("functions") {
                             FunctionStudyRoute(
                                 functionStudyViewModel,
-                                onBack = { navController.popBackStack() },
+                                onMode = { isModeSelectorVisible = true },
                                 onOpenStudies = { navController.navigate("functions/studies") },
                                 onOpenEditor = { slotId -> navController.navigate("functions/edit/${slotId.code}") },
                                 onOpenGraph = {
@@ -316,6 +316,34 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
+private fun CalculatorIndicator(
+    label: String,
+    tag: String,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
+    val primary = MaterialTheme.colorScheme.primary
+    val width = with(androidx.compose.ui.platform.LocalDensity.current) { 30.sp.toDp() } + 12.dp
+    Box(
+        modifier = Modifier
+            .width(width)
+            .background(primary.copy(alpha = if (enabled) 0.12f else 0.06f), RoundedCornerShape(4.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+            .testTag(tag)
+            .padding(vertical = 4.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            color = if (enabled) primary else primary.copy(alpha = 0.48f),
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
 fun CalculatorScreen(
     onOpenSettings: () -> Unit = {},
     onOpenModeSelector: () -> Unit = {},
@@ -325,7 +353,7 @@ fun CalculatorScreen(
     initialAngleUnit: AngleUnit = AngleUnit.DEGREES,
     initialNotation: CalculatorNotation = CalculatorNotation.STANDARD,
     continuedFractionSettings: ContinuedFractionSettings = ContinuedFractionSettings(),
-    resultPresentation: ResultPresentation = ResultPresentation.FRACTION,
+    resultPresentation: ResultPresentation = ContinuedFractionSettings.DEFAULT_RESULT_PRESENTATION,
     settingsLoaded: Boolean = true,
     onAngleUnitChange: (AngleUnit) -> Unit = {},
     onNotationChange: (CalculatorNotation) -> Unit = {},
@@ -343,7 +371,7 @@ fun CalculatorScreen(
     var completedIntegerResult by remember { mutableStateOf<Long?>(null) }
     var decimalResultOverride by remember { mutableStateOf<Double?>(null) }
     var integerResultOverride by remember { mutableStateOf<Long?>(null) }
-    var displayedFraction by remember { mutableStateOf<ApproximationResult.Success?>(null) }
+    var temporaryPresentation by remember(resultPresentation) { mutableStateOf<ResultPresentation?>(null) }
     var isShiftActive by remember { mutableStateOf(false) }
     var isRadians by rememberSaveable { mutableStateOf(initialAngleUnit == AngleUnit.RADIANS) }
     var isScientific by rememberSaveable { mutableStateOf(initialNotation == CalculatorNotation.SCIENTIFIC) }
@@ -358,17 +386,13 @@ fun CalculatorScreen(
         completedIntegerResult = null
         decimalResultOverride = null
         integerResultOverride = null
-        displayedFraction = null
+        temporaryPresentation = null
         onRecalledInputConsumed()
     }
 
     LaunchedEffect(initialAngleUnit, initialNotation) {
         isRadians = initialAngleUnit == AngleUnit.RADIANS
         isScientific = initialNotation == CalculatorNotation.SCIENTIFIC
-    }
-
-    LaunchedEffect(resultPresentation) {
-        if (resultPresentation == ResultPresentation.DECIMAL) displayedFraction = null
     }
 
     val angleUnit = if (isRadians) AngleUnit.RADIANS else AngleUnit.DEGREES
@@ -404,8 +428,19 @@ fun CalculatorScreen(
 
     fun currentDisplayedIntegerResult(): Long? = integerResultOverride ?: integerResult
 
+    val shownDecimalResult = if (numberBase == NumberBase.DEC) currentDisplayedDecimalResult() else null
+    val preferFraction = (temporaryPresentation ?: resultPresentation) == ResultPresentation.FRACTION
+    val displayedFraction = remember(shownDecimalResult, preferFraction, continuedFractionSettings) {
+        if (shownDecimalResult != null && preferFraction) {
+            continuedFractionApproximator.approximate(shownDecimalResult, continuedFractionSettings)
+                as? ApproximationResult.Success
+        } else {
+            null
+        }
+    }
+
     fun cycleNumberBase() {
-        displayedFraction = null
+        temporaryPresentation = null
         val nextBase = when (numberBase) {
             NumberBase.DEC -> NumberBase.BIN
             NumberBase.BIN -> NumberBase.OCT
@@ -519,7 +554,7 @@ fun CalculatorScreen(
 
     fun onKey(key: String) {
         val isDisplayShift = key == "LSh" || key == "RSh"
-        if (key != "=" && key != "Shift") displayedFraction = null
+        if (key != "=" && key != "Shift") temporaryPresentation = null
         if (!isDisplayShift && key != "=" && key != "Shift") {
             val previousDecimal = completedDecimalResult
             val previousInteger = completedIntegerResult
@@ -680,15 +715,8 @@ fun CalculatorScreen(
             "=" -> {
                 if (isShiftActive && numberBase == NumberBase.DEC) {
                     if (!settingsLoaded) return
-                    if (resultPresentation == ResultPresentation.DECIMAL) {
-                        displayedFraction = null
-                        isShiftActive = false
-                        errorMessage = null
-                        return
-                    }
-
                     if (displayedFraction != null) {
-                        displayedFraction = null
+                        temporaryPresentation = ResultPresentation.DECIMAL
                         isShiftActive = false
                         errorMessage = null
                         return
@@ -697,17 +725,16 @@ fun CalculatorScreen(
                     val numericResult = currentDisplayedDecimalResult()
                         ?.takeIf { it.isFinite() }
                         ?: return
-                    when (val approximation = continuedFractionApproximator.approximate(
+                    when (continuedFractionApproximator.approximate(
                         numericResult,
                         continuedFractionSettings
                     )) {
                         is ApproximationResult.Success -> {
-                            displayedFraction = approximation
+                            temporaryPresentation = ResultPresentation.FRACTION
                             errorMessage = null
                         }
 
                         is ApproximationResult.Failure -> {
-                            displayedFraction = null
                             errorMessage = "Aucune fraction conforme aux limites"
                         }
                     }
@@ -715,7 +742,7 @@ fun CalculatorScreen(
                     return
                 }
 
-                displayedFraction = null
+                temporaryPresentation = null
                 decimalResultOverride = null
                 integerResultOverride = null
 
@@ -897,7 +924,7 @@ fun CalculatorScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "CalcStudio",
+                        text = "CalcStudioPro",
                         fontSize = 23.sp,
                         fontWeight = FontWeight.Bold,
                         color = colors.onBackground
@@ -916,74 +943,37 @@ fun CalculatorScreen(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (numberBase == NumberBase.DEC) {
-                        Text(
-                            text = if (isRadians) "RAD" else "DEG",
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = colors.primary,
-                            modifier = Modifier
-                                .background(
-                                    colors.primary.copy(alpha = 0.12f),
-                                    RoundedCornerShape(4.dp)
-                                )
-                                .clickable {
-                                    isRadians = !isRadians
-                                    onAngleUnitChange(if (isRadians) AngleUnit.RADIANS else AngleUnit.DEGREES)
-                                }
-                                .testTag("calculator-angle-toggle")
-                                .padding(horizontal = 6.dp, vertical = 4.dp)
-                        )
-
-                        Text(
-                            text = if (isScientific) "SCI" else "NRM",
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = colors.primary,
-                            modifier = Modifier
-                                .background(
-                                    colors.primary.copy(alpha = 0.12f),
-                                    RoundedCornerShape(4.dp)
-                                )
-                                .clickable {
-                                    isScientific = !isScientific
-                                    onNotationChange(
-                                        if (isScientific) CalculatorNotation.SCIENTIFIC else CalculatorNotation.STANDARD
-                                    )
-                                }
-                                .testTag("calculator-number-format-toggle")
-                                .padding(horizontal = 6.dp, vertical = 4.dp)
-                        )
-
-                        Text(
-                            text = if (resultPresentation == ResultPresentation.FRACTION) "FRAC" else "DEC",
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = colors.primary,
-                            modifier = Modifier
-                                .background(colors.primary.copy(alpha = 0.12f), RoundedCornerShape(4.dp))
-                                .clickable {
-                                    onResultPresentationChange(if (resultPresentation == ResultPresentation.FRACTION) ResultPresentation.DECIMAL else ResultPresentation.FRACTION)
-                                }
-                                .testTag("calculator-result-presentation-toggle")
-                                .padding(horizontal = 6.dp, vertical = 4.dp)
+                    val decimalBase = numberBase == NumberBase.DEC
+                    CalculatorIndicator(
+                        if (isRadians) "RAD" else "DEG",
+                        "calculator-angle-toggle",
+                        enabled = decimalBase
+                    ) {
+                        temporaryPresentation = null
+                        isRadians = !isRadians
+                        onAngleUnitChange(if (isRadians) AngleUnit.RADIANS else AngleUnit.DEGREES)
+                    }
+                    CalculatorIndicator(
+                        if (isScientific) "SCI" else "NRM",
+                        "calculator-number-format-toggle",
+                        enabled = decimalBase
+                    ) {
+                        isScientific = !isScientific
+                        onNotationChange(if (isScientific) CalculatorNotation.SCIENTIFIC else CalculatorNotation.STANDARD)
+                    }
+                    CalculatorIndicator(
+                        if (resultPresentation == ResultPresentation.FRACTION) "FRAC" else "DEC",
+                        "calculator-result-presentation-toggle",
+                        enabled = decimalBase && settingsLoaded
+                    ) {
+                        temporaryPresentation = null
+                        errorMessage = null
+                        onResultPresentationChange(
+                            if (resultPresentation == ResultPresentation.FRACTION) ResultPresentation.DECIMAL
+                            else ResultPresentation.FRACTION
                         )
                     }
-
-                    Text(
-                        text = numberBase.label,
-                        modifier = Modifier
-                            .background(
-                                colors.primary.copy(alpha = 0.12f),
-                                RoundedCornerShape(4.dp)
-                            )
-                            .clickable { cycleNumberBase() }
-                            .testTag("calculator-base-toggle")
-                            .padding(horizontal = 6.dp, vertical = 4.dp),
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.primary
-                    )
+                    CalculatorIndicator("B${numberBase.radix}", "calculator-base-toggle", onClick = ::cycleNumberBase)
                 }
             }
 
@@ -1010,10 +1000,8 @@ fun CalculatorScreen(
                     contentAlignment = Alignment.CenterEnd
                 ) {
                     val resultText = if (numberBase == NumberBase.DEC) {
-                        displayedFraction
-                            ?.takeIf { resultPresentation == ResultPresentation.FRACTION }
-                            ?.let(::formatFraction)
-                            ?: currentDisplayedDecimalResult()?.let {
+                        displayedFraction?.let(::formatFraction)
+                            ?: shownDecimalResult?.let {
                                 if (isScientific) formatEngineeringResult(it) else formatResult(it)
                             }
                     } else {

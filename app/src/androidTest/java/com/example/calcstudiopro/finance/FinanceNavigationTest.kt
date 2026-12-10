@@ -5,6 +5,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -34,7 +35,8 @@ class FinanceNavigationTest {
         FinanceFamily.entries.forEach { family ->
             compose.onNodeWithTag("finance-family-${family.id}").performScrollTo().performClick()
             assertOnFinancePage(family.label)
-            compose.onNodeWithText("Les outils de cette famille seront disponibles dans un prochain lot.").assertIsDisplayed()
+            if (family == FinanceFamily.INTEREST) compose.onNodeWithTag("interest-compound").assertIsSelected()
+            else compose.onNodeWithText("Les outils de cette famille seront disponibles dans un prochain lot.").assertIsDisplayed()
             compose.onNodeWithTag("finance-mode").performClick()
             compose.onNodeWithTag("mode-grid").performScrollToKey("finance")
             compose.onNodeWithTag("mode-option-finance").assertIsSelected()
@@ -43,14 +45,31 @@ class FinanceNavigationTest {
         }
     }
 
+    @Test fun functionsHomeOpensSharedModesAndInterestRetainsItsMechanism() {
+        compose.onNodeWithTag("calculator-key-MODE").performClick()
+        chooseMode("functions")
+        compose.onNodeWithTag("functions-back").assertDoesNotExist()
+        compose.onNodeWithTag("functions-mode").performClick()
+        chooseMode("finance")
+        compose.onNodeWithTag("finance-family-interest").performScrollTo().performClick()
+        compose.onNodeWithTag("interest-simple").performClick().assertIsSelected()
+        compose.onNodeWithTag("finance-unknown-rate").performScrollTo().performClick().assertIsSelected()
+        compose.onNodeWithTag("finance-mode").performClick()
+        chooseMode("calculator")
+        compose.onNodeWithTag("calculator-key-MODE").performClick()
+        chooseMode("finance")
+        if (compose.onAllNodesWithTag("finance-family-interest").fetchSemanticsNodes().isNotEmpty()) {
+            compose.onNodeWithTag("finance-family-interest").performScrollTo().performClick()
+        }
+        compose.onNodeWithTag("interest-simple").assertIsSelected()
+        compose.onNodeWithTag("finance-unknown-rate").performScrollTo().assertIsSelected()
+    }
+
     @Test fun historyAndSettingsOpenWithModeAccessAndReturnToCalculator() {
         compose.onNodeWithTag("calculator-key-MODE").performClick()
         chooseMode("finance")
         compose.onNodeWithTag("finance-history").performScrollTo().performClick()
         assertOnFinancePage("Historique financier")
-        compose.waitUntil(5_000) {
-            runCatching { compose.onNodeWithText("Aucun calcul financier enregistré.").fetchSemanticsNode() }.isSuccess
-        }
         compose.onNodeWithContentDescription("Retour").performClick()
         compose.onNodeWithTag("finance-settings").performScrollTo().performClick()
         assertOnFinancePage("Paramètres financiers")

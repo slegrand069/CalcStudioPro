@@ -11,13 +11,12 @@ data class FinanceFormState internal constructor(
     val options: Map<String, String>,
     val flows: List<FinanceFlow>,
     val result: FinanceResult = FinanceResult.Incomplete,
-    internal val calculatedInputs: FinanceInputs? = null
+    internal val calculatedInputs: FinanceInputs? = null,
+    val complementaryId: String? = null
 ) {
     val availableResult: FinanceResult.Available? get() = result as? FinanceResult.Available
-    fun isEditable(variableId: String): Boolean = variableId != unknownId
+    fun isEditable(variableId: String): Boolean = variableId != unknownId && variableId != complementaryId
 }
-
-private val incompleteNumber = Regex("[+-]?(?:[.,]|[0-9]+[.,]|[0-9.,]+[eE][+-]?)?")
 
 private fun FinanceInputs.toForm() = FinanceFormState(
     unknownId, values.mapValues { it.value.number.toString().replace('.', ',') }, options.toMap(), flows.toList()
@@ -33,7 +32,8 @@ class FinanceSessions {
 
     fun edit(tool: FinanceTool, variableId: String, value: String): FinanceFormState {
         val form = state(tool)
-        if (!form.isEditable(variableId) || tool.variables.none { it.id == variableId }) return form
+        if (!tool.isEditable(variableId, form.unknownId) || tool.variables.none { it.id == variableId }) return form
+        if (form.drafts[variableId] == value) return form
         return update(tool, form.copy(drafts = form.drafts + (variableId to value)))
     }
 
@@ -41,20 +41,27 @@ class FinanceSessions {
         val form = state(tool)
         val oldId = form.unknownId ?: return form
         if (oldId == variableId || tool.variables.none { it.id == variableId }) return form
-        val oldVariable = tool.variables.first { it.id == oldId }
-        val value = form.availableResult?.values?.get(oldId)?.takeIf {
-            it.unit == oldVariable.unit && (oldVariable.allowNegative || it.number.signum() >= 0)
+        val released = tool.variables.filter {
+            !tool.isEditable(it.id, oldId) && tool.isEditable(it.id, variableId)
         }
-        // Keep the hidden draft while a field is selected. Only a current usable result replaces it.
-        val drafts = if (value == null) form.drafts
-        else form.drafts + (oldId to value.number.toString().replace('.', ','))
+        val drafts = form.drafts.toMutableMap()
+        for (field in released) {
+            val value = form.availableResult?.values?.get(field.id)?.takeIf {
+                it.unit == tool.displayUnit(field, form.options) && (field.allowNegative || it.number.signum() >= 0)
+            }
+            if (value != null) drafts[field.id] = value.number.toString().replace('.', ',')
+        }
         return update(tool, form.copy(unknownId = variableId, drafts = drafts))
     }
 
-    fun setOptions(tool: FinanceTool, options: Map<String, String>): FinanceFormState? {
+    fun setOptions(
+        tool: FinanceTool,
+        options: Map<String, String>,
+        transformDrafts: (Map<String, String>) -> Map<String, String> = { it }
+    ): FinanceFormState? {
         val form = state(tool)
         if (!tool.accepts(FinanceInputs(form.unknownId, options = options, flows = form.flows))) return null
-        return update(tool, form.copy(options = options.toMap()))
+        return update(tool, form.copy(options = options.toMap(), drafts = transformDrafts(form.drafts)))
     }
 
     fun setFlows(tool: FinanceTool, flows: List<FinanceFlow>): FinanceFormState? {
@@ -78,18 +85,22 @@ class FinanceSessions {
         calculate(tool, form).also { calculated -> forms.update { it + (tool.id to calculated) } }
 
     private fun calculate(tool: FinanceTool, form: FinanceFormState): FinanceFormState {
-        val pending = form.copy(result = FinanceResult.Incomplete, calculatedInputs = null)
+        val pending = form.copy(
+            result = FinanceResult.Incomplete,
+            calculatedInputs = null,
+            complementaryId = tool.complementaryFields[form.unknownId]
+        )
         val values = mutableMapOf<String, FinanceValue>()
         val errors = mutableMapOf<String, String>()
         var incomplete = false
-        for (variable in tool.variables.filter { form.isEditable(it.id) }) {
-            val text = form.drafts[variable.id].orEmpty().trim().replace('−', '-')
+        for (variable in tool.variables.filter { tool.isEditable(it.id, form.unknownId) }) {
+            val text = normalizeFinanceDraft(form.drafts[variable.id].orEmpty())
             val number = text.replace(',', '.').toBigDecimalOrNull()
             when {
-                incompleteNumber.matches(text) -> incomplete = true
+                incompleteFinanceNumber.matches(text) -> incomplete = true
                 number == null -> errors[variable.id] = "Nombre invalide"
                 !variable.allowNegative && number.signum() < 0 -> errors[variable.id] = "Valeur négative interdite"
-                else -> values[variable.id] = FinanceValue(number, variable.unit)
+                else -> values[variable.id] = FinanceValue(number, tool.displayUnit(variable, form.options))
             }
         }
         if (errors.isNotEmpty()) return pending.copy(result = FinanceResult.Invalid(errors))
@@ -99,7 +110,8 @@ class FinanceSessions {
         val unknown = tool.variables.firstOrNull { it.id == form.unknownId }
         val result = if (calculated is FinanceResult.Available && unknown != null) {
             val value = calculated.values[unknown.id]
-            if (value == null || value.unit != unknown.unit || (!unknown.allowNegative && value.number.signum() < 0))
+            if (value == null || value.unit != tool.displayUnit(unknown, form.options) ||
+                (!unknown.allowNegative && value.number.signum() < 0))
                 FinanceResult.Indeterminate
             else calculated
         } else calculated
