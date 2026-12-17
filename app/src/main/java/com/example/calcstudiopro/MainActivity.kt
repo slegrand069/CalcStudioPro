@@ -14,6 +14,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.IconButton
@@ -29,15 +30,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import com.example.calcstudiopro.domain.AngleUnit
 import com.example.calcstudiopro.domain.CalculatorEngine
 import com.example.calcstudiopro.domain.NumberBase
 import com.example.calcstudiopro.domain.ProgrammerCalculatorEngine
-import com.example.calcstudiopro.domain.ProgrammerExpressionConverter
 import com.example.calcstudiopro.domain.ApproximationResult
 import com.example.calcstudiopro.domain.ContinuedFractionApproximator
 import com.example.calcstudiopro.history.HistoryRoute
@@ -326,20 +330,26 @@ private fun CalculatorIndicator(
     val width = with(androidx.compose.ui.platform.LocalDensity.current) { 30.sp.toDp() } + 12.dp
     Box(
         modifier = Modifier
-            .width(width)
-            .background(primary.copy(alpha = if (enabled) 0.12f else 0.06f), RoundedCornerShape(4.dp))
+            .width(width.coerceAtLeast(44.dp))
+            .height(44.dp)
             .clickable(enabled = enabled, onClick = onClick)
-            .testTag(tag)
-            .padding(vertical = 4.dp),
+            .testTag(tag),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            text = label,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Bold,
-            color = if (enabled) primary else primary.copy(alpha = 0.48f),
-            maxLines = 1
-        )
+        Box(
+            Modifier.fillMaxWidth().background(
+                primary.copy(alpha = if (enabled) 0.12f else 0.06f), RoundedCornerShape(4.dp)
+            ).padding(vertical = 2.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = label,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (enabled) primary else primary.copy(alpha = 0.48f),
+                maxLines = 1
+            )
+        }
     }
 }
 
@@ -362,7 +372,6 @@ fun CalculatorScreen(
     val colors = MaterialTheme.colorScheme
     val engine = remember { CalculatorEngine() }
     val programmerEngine = remember { ProgrammerCalculatorEngine() }
-    val expressionConverter = remember { ProgrammerExpressionConverter() }
     val continuedFractionApproximator = remember { ContinuedFractionApproximator() }
     var expression by rememberSaveable { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -371,6 +380,7 @@ fun CalculatorScreen(
     var completedIntegerResult by remember { mutableStateOf<Long?>(null) }
     var decimalResultOverride by remember { mutableStateOf<Double?>(null) }
     var integerResultOverride by remember { mutableStateOf<Long?>(null) }
+    var retainedCalculation by remember { mutableStateOf<RetainedCalculation?>(null) }
     var temporaryPresentation by remember(resultPresentation) { mutableStateOf<ResultPresentation?>(null) }
     var isShiftActive by remember { mutableStateOf(false) }
     var isRadians by rememberSaveable { mutableStateOf(initialAngleUnit == AngleUnit.RADIANS) }
@@ -386,6 +396,7 @@ fun CalculatorScreen(
         completedIntegerResult = null
         decimalResultOverride = null
         integerResultOverride = null
+        retainedCalculation = null
         temporaryPresentation = null
         onRecalledInputConsumed()
     }
@@ -418,15 +429,19 @@ fun CalculatorScreen(
             .toPlainString()
     }
 
-    fun decimalToInteger(number: Double): Long = try {
-        BigDecimal.valueOf(number).toBigInteger().longValueExact()
-    } catch (_: ArithmeticException) {
-        throw ArithmeticException("Overflow")
-    }
+    fun currentDisplayedDecimalResult(): Double? = retainedCalculation?.let {
+        when (val value = it.value) {
+            is CalculatorValue.Decimal -> value.value
+            is CalculatorValue.Integer -> value.value.toDouble()
+        }
+    } ?: decimalResultOverride ?: decimalResult
 
-    fun currentDisplayedDecimalResult(): Double? = decimalResultOverride ?: decimalResult
-
-    fun currentDisplayedIntegerResult(): Long? = integerResultOverride ?: integerResult
+    fun currentDisplayedIntegerResult(): Long? = retainedCalculation?.let {
+        when (val value = it.value) {
+            is CalculatorValue.Integer -> value.value
+            is CalculatorValue.Decimal -> runCatching { BigDecimal(value.value).longValueExact() }.getOrNull()
+        }
+    } ?: integerResultOverride ?: integerResult
 
     val shownDecimalResult = if (numberBase == NumberBase.DEC) currentDisplayedDecimalResult() else null
     val preferFraction = (temporaryPresentation ?: resultPresentation) == ResultPresentation.FRACTION
@@ -447,36 +462,22 @@ fun CalculatorScreen(
             NumberBase.OCT -> NumberBase.HEX
             NumberBase.HEX -> NumberBase.DEC
         }
-        val wasCompleted = completedDecimalResult != null || completedIntegerResult != null
-
-        try {
-            val convertedExpression = expressionConverter.convert(expression, numberBase, nextBase)
-            val sourceDecimal = if (numberBase == NumberBase.DEC) currentDisplayedDecimalResult() else null
-            val sourceInteger = if (numberBase == NumberBase.DEC) null else currentDisplayedIntegerResult()
-            val convertedInteger = when {
-                nextBase == NumberBase.DEC -> null
-                sourceInteger != null -> sourceInteger
-                sourceDecimal != null -> decimalToInteger(sourceDecimal)
-                else -> null
+        val calculation = retainedCalculation ?: run {
+            val value = if (numberBase == NumberBase.DEC) {
+                (completedDecimalResult ?: decimalResultOverride ?: decimalResult)?.let { CalculatorValue.Decimal(it) }
+            } else {
+                (completedIntegerResult ?: integerResultOverride ?: integerResult)?.let { CalculatorValue.Integer(it) }
             }
-            val convertedDecimal = when {
-                nextBase != NumberBase.DEC -> null
-                sourceInteger != null -> sourceInteger.toDouble()
-                else -> null
-            }
-
-            expression = convertedExpression
-            numberBase = nextBase
-            integerResultOverride = convertedInteger
-            decimalResultOverride = convertedDecimal
-            completedIntegerResult = if (wasCompleted && nextBase != NumberBase.DEC) convertedInteger else null
-            completedDecimalResult = if (wasCompleted && nextBase == NumberBase.DEC) convertedDecimal else null
-            errorMessage = null
-        } catch (error: ArithmeticException) {
-            errorMessage = if (error.message == "Overflow") "Overflow" else "Erreur de calcul"
-        } catch (_: IllegalArgumentException) {
-            errorMessage = "Syntaxe incorrecte"
+            value?.let { RetainedCalculation(it, expression, numberBase) }
         }
+        retainedCalculation = calculation
+        numberBase = nextBase
+        expression = calculation?.expressionIn(nextBase, angleUnit) ?: ""
+        integerResultOverride = null
+        decimalResultOverride = null
+        completedIntegerResult = null
+        completedDecimalResult = null
+        errorMessage = if (calculation == null) errorMessage else null
     }
 
     fun toggleSign() {
@@ -553,6 +554,90 @@ fun CalculatorScreen(
     }
 
     fun onKey(key: String) {
+        val retained = retainedCalculation
+        if (retained != null) {
+            when {
+                key == "Shift" || key == "MODE" || key == "CLM" -> Unit
+                key == "=" && !(isShiftActive && numberBase == NumberBase.DEC) -> {
+                    if (numberBase == NumberBase.DEC) {
+                        if (continuationExpression(retained.value, NumberBase.DEC) == null) {
+                            errorMessage = "Précision insuffisante pour l’historique"
+                            return
+                        }
+                        val value = when (val v = retained.value) {
+                            is CalculatorValue.Decimal -> v.value
+                            is CalculatorValue.Integer -> v.value.toDouble()
+                        }
+                        val source = if (retained.sourceBase == NumberBase.DEC) retained.sourceExpression
+                            else continuationExpression(retained.value, NumberBase.DEC)!!
+                        onCalculationValidated(source, if (isScientific) formatEngineeringResult(value) else formatResult(value), value)
+                    }
+                    errorMessage = null
+                    return
+                }
+                key == "=" -> Unit
+                key == "⌫" -> {
+                    expression = retained.expressionIn(numberBase, angleUnit)
+                    retainedCalculation = null
+                    completedDecimalResult = null
+                    completedIntegerResult = null
+                }
+                key == "STO/RCL" && !isShiftActive -> {
+                    val value = retained.value
+                    if (numberBase == NumberBase.DEC) {
+                        if (continuationExpression(value, NumberBase.DEC) == null) {
+                            errorMessage = "Précision insuffisante pour la mémoire"
+                            return
+                        }
+                        memoryValue = when (value) {
+                            is CalculatorValue.Decimal -> value.value
+                            is CalculatorValue.Integer -> value.value.toDouble()
+                        }
+                        memoryIntegerValue = null
+                    } else {
+                        val input = continuationExpression(value, numberBase)
+                        if (input == null) {
+                            errorMessage = "Revenez en B10 pour poursuivre le calcul"
+                            return
+                        }
+                        memoryIntegerValue = programmerEngine.evaluate(input, numberBase)
+                        memoryValue = memoryIntegerValue!!.toDouble()
+                    }
+                    errorMessage = null
+                    return
+                }
+                key == "LSh" || key == "RSh" -> {
+                    val input = continuationExpression(retained.value, numberBase)
+                    val value = input?.let { runCatching { programmerEngine.evaluate(it, numberBase) }.getOrNull() }
+                    if (value == null) {
+                        errorMessage = "Revenez en B10 pour poursuivre le calcul"
+                    } else {
+                        try {
+                            val shifted = if (key == "LSh") programmerEngine.shiftLeft(value) else programmerEngine.shiftRight(value)
+                            expression = formatProgrammerResult(shifted, numberBase)
+                            retainedCalculation = RetainedCalculation(CalculatorValue.Integer(shifted), expression, numberBase)
+                            errorMessage = null
+                        } catch (_: ArithmeticException) {
+                            errorMessage = "Overflow"
+                        }
+                    }
+                    return
+                }
+                else -> {
+                    val continues = key in setOf("+", "−", "×", "÷", "1/x", "x!", "x²", "xʸ", "%", "AND", "OR", "XOR", "NOT")
+                    val input = if (continues) continuationExpression(retained.value, numberBase) else ""
+                    if (input == null) {
+                        errorMessage = if (numberBase == NumberBase.DEC) "Précision insuffisante pour poursuivre"
+                            else "Revenez en B10 pour poursuivre le calcul"
+                        return
+                    }
+                    retainedCalculation = null
+                    expression = input
+                    completedDecimalResult = null
+                    completedIntegerResult = null
+                }
+            }
+        }
         val isDisplayShift = key == "LSh" || key == "RSh"
         if (key != "=" && key != "Shift") temporaryPresentation = null
         if (!isDisplayShift && key != "=" && key != "Shift") {
@@ -903,20 +988,24 @@ fun CalculatorScreen(
     ) { innerPadding ->
 
         // Conteneur principal
-        Column(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .padding(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 2.dp)
         ) {
+            val keyHeight = ((maxHeight - 92.dp - 12.dp - 132.dp - 48.dp) / 9)
+                .coerceIn(48.dp, 59.dp)
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
 
             // EN-TÊTE
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                    .fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(0.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -978,34 +1067,63 @@ fun CalculatorScreen(
             }
 
             // AFFICHAGE DE L'EXPRESSION ET DU RÉSULTAT
-            Column(
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f),
-                horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.Bottom
+                    .weight(1f)
             ) {
-                Text(
-                    text = expression.ifEmpty { "0" },
-                    modifier = Modifier.testTag("calculator-expression"),
-                    fontSize = 22.sp,
-                    color = colors.onSurfaceVariant,
-                    maxLines = 2
-                )
-
+              val displayHeight = maxHeight
+              Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.End) {
+                val expressionScroll = rememberScrollState()
+                LaunchedEffect(expression, expressionScroll.maxValue) {
+                    if (expressionScroll.maxValue != Int.MAX_VALUE) {
+                        expressionScroll.scrollTo(expressionScroll.maxValue)
+                    }
+                }
+                Box(
+                    modifier = Modifier.fillMaxWidth().weight(1f)
+                        .testTag("calculator-expression-viewport").verticalScroll(expressionScroll),
+                    contentAlignment = Alignment.TopEnd
+                ) {
+                    Text(
+                        text = if (expression.isEmpty() && retainedCalculation != null) {
+                            val source = retainedCalculation!!
+                            "B${source.sourceBase.radix} · ${source.sourceExpression}"
+                        } else expression.ifEmpty { "0" },
+                        modifier = Modifier.testTag("calculator-expression"),
+                        style = TextStyle(
+                            fontSize = 22.sp, lineHeight = 28.sp,
+                            platformStyle = PlatformTextStyle(includeFontPadding = true)
+                        ),
+                        color = colors.onSurfaceVariant,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.End
+                    )
+                }
                 Spacer(modifier = Modifier.height(6.dp))
 
                 BoxWithConstraints(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = Alignment.CenterEnd
+                    modifier = Modifier.fillMaxWidth().testTag("calculator-result-viewport")
                 ) {
-                    val resultText = if (numberBase == NumberBase.DEC) {
+                    val representation = retainedCalculation?.let { representInBase(it.value, numberBase) }
+                    val resultText = if (retainedCalculation?.value is CalculatorValue.Integer && numberBase == NumberBase.DEC) {
+                        val value = (retainedCalculation!!.value as CalculatorValue.Integer).value
+                        when {
+                            preferFraction -> "$value/1"
+                            isScientific -> formatEngineeringInteger(value)
+                            else -> value.toString()
+                        }
+                    } else if (numberBase == NumberBase.DEC) {
                         displayedFraction?.let(::formatFraction)
                             ?: shownDecimalResult?.let {
                                 if (isScientific) formatEngineeringResult(it) else formatResult(it)
                             }
                     } else {
-                        currentDisplayedIntegerResult()?.let { formatProgrammerResultForDisplay(it, numberBase) }
+                        when (representation) {
+                            is BaseRepresentation.Exact -> representation.text
+                            is BaseRepresentation.Partial -> representation.text
+                            BaseRepresentation.Capacity -> ""
+                            null -> currentDisplayedIntegerResult()?.let { formatProgrammerResultForDisplay(it, numberBase) }
+                        }
                     } ?: ""
 
                     val availableWidth = maxWidth.value
@@ -1016,33 +1134,55 @@ fun CalculatorScreen(
                             .coerceIn(15f, 32f)
                     }
 
-                    Text(
-                        text = resultText,
-                        modifier = Modifier
-                            .testTag("calculator-result")
-                            .then(if (numberBase == NumberBase.DEC) Modifier else Modifier.horizontalScroll(rememberScrollState())),
-                        fontSize = calculatedSize.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = colors.onBackground,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Clip
-                    )
+                    val resultWidth = maxWidth
+                    Column(
+                        modifier = Modifier.fillMaxWidth().heightIn(max = displayHeight * 0.48f)
+                            .verticalScroll(rememberScrollState()),
+                        horizontalAlignment = Alignment.End
+                    ) {
+                        if (resultText.isNotEmpty()) Box(
+                            modifier = Modifier.fillMaxWidth().testTag("calculator-result-scroll")
+                                .horizontalScroll(rememberScrollState()),
+                            contentAlignment = Alignment.CenterEnd
+                        ) {
+                            Text(
+                                text = resultText,
+                                modifier = Modifier.widthIn(min = resultWidth).testTag("calculator-result"),
+                                fontSize = calculatedSize.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.onBackground,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                        if (representation == BaseRepresentation.Capacity) {
+                            Text(
+                                "Dépassement de capacité",
+                                Modifier.testTag("calculator-representation-error"),
+                                fontSize = 14.sp, lineHeight = 20.sp, color = colors.error
+                            )
+                        } else if (representation is BaseRepresentation.Partial) {
+                            Text(
+                                "Partie entière affichée",
+                                Modifier.testTag("calculator-representation-partial"),
+                                fontSize = 12.sp, color = colors.onSurfaceVariant
+                            )
+                        }
+                        errorMessage?.let { message ->
+                            Text(
+                                text = message,
+                                modifier = Modifier.fillMaxWidth().testTag("calculator-error"),
+                                fontSize = 14.sp,
+                                lineHeight = 20.sp,
+                                color = colors.error,
+                                fontWeight = FontWeight.Medium,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.End
+                            )
+                        }
+                    }
                 }
-
-                if (errorMessage != null) {
-                    Text(
-                        text = errorMessage!!,
-                        modifier = Modifier.fillMaxWidth().testTag("calculator-error"),
-                        fontSize = 14.sp,
-                        color = colors.error,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 2,
-                        softWrap = true
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(4.dp))
+              }
             }
 
             // CLAVIER
@@ -1068,16 +1208,10 @@ fun CalculatorScreen(
                                 )
                                 val isFunction = rowIndex < 4 || key == "⌫"
                                 val isShift = key == "Shift"
-                                val isNumber = key.length == 1 && key[0].isDigit()
-                                val isEnabled = when {
-                                    numberBase != NumberBase.DEC && key in listOf("1/x", "%") -> false
-                                    numberBase != NumberBase.DEC && key == "x²" && isShiftActive -> false
-                                    numberBase != NumberBase.DEC && key == "ln" -> false
-                                    numberBase != NumberBase.DEC && key == "." ->
-                                        isShiftActive && canInsertPowArgumentSeparator(expression)
-                                    numberBase != NumberBase.DEC && isNumber -> numberBase.accepts(key[0])
-                                    else -> true
-                                }
+                                val isEnabled = calculatorKeyEnabled(
+                                    key, numberBase, isShiftActive,
+                                    key == "." && isShiftActive && canInsertPowArgumentSeparator(expression)
+                                )
                                 val secondaryLabel = when {
                                     key == "STO/RCL" -> "RCL"
                                     numberBase == NumberBase.HEX && key in HEX_LETTER_LABELS -> HEX_LETTER_LABELS[key]
@@ -1090,29 +1224,28 @@ fun CalculatorScreen(
                                     key == "Tan" -> "tan⁻¹"
                                     key == "." -> ","
                                     key == "x²" -> "√"
-                                    key == "xʸ" && numberBase != NumberBase.DEC -> "pow"
                                     key == "xʸ" -> "pow"
-                                    key == "=" -> "≈"
+                                    key == "=" && numberBase == NumberBase.DEC -> "≈"
                                     else -> null
                                 }
                                 val backgroundColor = when {
+                                    !isEnabled -> lerp(colors.surface, colors.outline, 0.20f)
                                     isEquals -> colors.primary
                                     isShift && isShiftActive -> Color(0xFFD7A923)
                                     isShift -> Color(0xFFF4CF63)
                                     key == "AC" -> Color(0xFFD95757)
                                     key == "⌫" -> Color(0xFFE9953B)
                                     key == "MODE" -> Color(0xFF65A87A)
-                                    !isEnabled -> colors.surfaceVariant.copy(alpha = 0.45f)
                                     isFunction || isOperator -> colors.surfaceVariant
                                     else -> colors.surface
                                 }
                                 val textColor = when {
+                                    !isEnabled -> colors.onSurfaceVariant
                                     isEquals -> colors.onPrimary
                                     isShift -> Color(0xFF342600)
                                     key == "AC" -> Color.White
                                     key == "⌫" -> Color(0xFF382000)
                                     key == "MODE" -> Color(0xFF102B18)
-                                    !isEnabled -> colors.onSurface.copy(alpha = 0.38f)
                                     isFunction || isOperator -> colors.primary
                                     else -> colors.onSurface
                                 }
@@ -1125,13 +1258,20 @@ fun CalculatorScreen(
                                 }
                                 val interactionSource = remember(key) { MutableInteractionSource() }
                                 val pressed by interactionSource.collectIsPressedAsState()
+                                val secondarySelected = isShiftActive && secondaryLabel != null && isEnabled
+                                val labelSizes = calculatorLabelSizes(displayKey, secondarySelected)
 
                                 Surface(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(59.dp)
+                                        .height(keyHeight)
                                         .offset(y = if (pressed) 2.dp else 0.dp)
                                         .clickable(interactionSource = interactionSource, indication = null, enabled = isEnabled) { onKey(actionKey) }
+                                        .semantics {
+                                            if (secondaryLabel != null && isEnabled) {
+                                                stateDescription = "Fonction sélectionnée : ${if (secondarySelected) secondaryLabel else displayKey}"
+                                            }
+                                        }
                                         .testTag(if (isShift) {
                                             "calculator-shift-${if (isShiftActive) "active" else "inactive"}"
                                         } else {
@@ -1139,7 +1279,7 @@ fun CalculatorScreen(
                                         }),
                                     shape = RoundedCornerShape(22.dp),
                                     color = backgroundColor,
-                                    border = BorderStroke(1.dp, colors.outline.copy(alpha = if (pressed) 0.35f else 0.75f)),
+                                    border = BorderStroke(1.dp, colors.outline.copy(alpha = if (!isEnabled || pressed) 0.35f else 0.75f)),
                                     shadowElevation = when {
                                         pressed || (isShift && isShiftActive) -> 1.dp
                                         else -> 8.dp
@@ -1153,15 +1293,17 @@ fun CalculatorScreen(
                                             ) {
                                                 Text(
                                                     text = secondaryLabel,
-                                                    fontSize = 13.sp,
-                                                    fontWeight = FontWeight.Medium,
-                                                    color = textColor.copy(alpha = 0.75f)
+                                                    fontSize = labelSizes.secondary.sp,
+                                                    style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                                                    fontWeight = if (secondarySelected) FontWeight.Bold else FontWeight.Medium,
+                                                    color = if (secondarySelected || !isEnabled) textColor else lerp(backgroundColor, textColor, 0.78f)
                                                 )
                                                 Text(
                                                     text = displayKey,
-                                                    fontSize = if (displayKey.length > 1) 16.sp else 22.sp,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = textColor
+                                                    fontSize = labelSizes.primary.sp,
+                                                    style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                                                    fontWeight = if (secondarySelected) FontWeight.Medium else FontWeight.SemiBold,
+                                                    color = if (secondarySelected) lerp(backgroundColor, textColor, 0.78f) else textColor
                                                 )
                                             }
                                         } else {
@@ -1179,6 +1321,7 @@ fun CalculatorScreen(
                     }
                 }
             }
+        }
         }
     }
 }

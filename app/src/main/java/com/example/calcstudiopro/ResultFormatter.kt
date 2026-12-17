@@ -36,6 +36,14 @@ internal fun formatEngineeringResult(number: Double): String {
     return "$mantissaText × 10${engineeringExponent.toSuperscript()}"
 }
 
+internal fun formatEngineeringInteger(number: Long): String {
+    if (number in -999L..999L) return number.toString()
+    val normalized = BigDecimal.valueOf(number).stripTrailingZeros()
+    val exponent = Math.floorDiv(normalized.precision() - normalized.scale() - 1, 3) * 3
+    val mantissa = normalized.movePointLeft(exponent).stripTrailingZeros().toPlainString().replace('.', ',')
+    return "$mantissa × 10${exponent.toSuperscript()}"
+}
+
 private fun Int.toSuperscript(): String = toString().map { digit ->
     when (digit) {
         '-' -> '⁻'

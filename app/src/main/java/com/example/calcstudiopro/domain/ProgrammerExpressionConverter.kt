@@ -7,6 +7,17 @@ import java.math.BigInteger
 /** Converts numeric literals while preserving the expression's operators and structure. */
 class ProgrammerExpressionConverter {
     fun convert(expression: String, from: NumberBase, to: NumberBase): String {
+        return convertInternal(expression, from, to, requireIntegralLiterals = false)
+    }
+
+    /** Conversion for the calculator screen must never discard fractional digits. */
+    fun convertExact(expression: String, from: NumberBase, to: NumberBase): String {
+        return convertInternal(expression, from, to, requireIntegralLiterals = true)
+    }
+
+    private fun convertInternal(
+        expression: String, from: NumberBase, to: NumberBase, requireIntegralLiterals: Boolean
+    ): String {
         if (from == to) return expression
 
         val output = StringBuilder(expression.length)
@@ -27,7 +38,7 @@ class ProgrammerExpressionConverter {
                     position++
                     while (position < expression.length && expression[position].isDigit()) position++
                 }
-                output.append(convertLiteral(expression.substring(start, position), from, to))
+                output.append(convertLiteral(expression.substring(start, position), from, to, requireIntegralLiterals))
             } else if (character.isDigit() || (from == NumberBase.DEC && character == '.') ||
                 (from == NumberBase.DEC && character == ',' && allowsDecimalComma())
             ) {
@@ -42,7 +53,7 @@ class ProgrammerExpressionConverter {
                         while (position < expression.length && expression[position].isDigit()) position++
                     }
                 }
-                output.append(convertLiteral(expression.substring(start, position).replace(',', '.'), from, to))
+                output.append(convertLiteral(expression.substring(start, position).replace(',', '.'), from, to, requireIntegralLiterals))
             } else if (character.isLetter()) {
                 val start = position
                 while (position < expression.length && expression[position].isLetter()) position++
@@ -51,7 +62,7 @@ class ProgrammerExpressionConverter {
                 val isOperatorOrFunction = normalized in OPERATORS_AND_FUNCTIONS ||
                     (from == NumberBase.DEC && normalized in DECIMAL_CONSTANTS)
                 if (from == NumberBase.HEX && !isOperatorOrFunction && word.all { from.accepts(it.uppercaseChar()) }) {
-                    output.append(convertLiteral(word, from, to))
+                    output.append(convertLiteral(word, from, to, requireIntegralLiterals))
                 } else {
                     output.append(word)
                 }
@@ -72,10 +83,11 @@ class ProgrammerExpressionConverter {
         return output.toString()
     }
 
-    private fun convertLiteral(literal: String, from: NumberBase, to: NumberBase): String {
+    private fun convertLiteral(literal: String, from: NumberBase, to: NumberBase, requireIntegral: Boolean): String {
         val integer = try {
             if (from == NumberBase.DEC) {
-                BigDecimal(literal.replace('−', '-').replace(',', '.')).toBigInteger() // Truncate toward zero; do not round.
+                val decimal = BigDecimal(literal.replace('−', '-').replace(',', '.'))
+                if (requireIntegral) decimal.toBigIntegerExact() else decimal.toBigInteger()
             } else {
                 BigInteger(literal.uppercase(), from.radix)
             }
