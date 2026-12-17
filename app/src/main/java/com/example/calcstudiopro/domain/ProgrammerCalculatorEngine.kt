@@ -4,7 +4,9 @@ import java.math.BigInteger
 
 /** Integer expression evaluator for BIN/OCT/HEX and integer-only DEC operations. */
 class ProgrammerCalculatorEngine {
-    fun evaluate(expression: String, base: NumberBase): Long {
+    fun evaluate(expression: String, base: NumberBase): Long = evaluateResult(expression, base).scalar
+
+    fun evaluateResult(expression: String, base: NumberBase): CalculationEvaluation<Long> {
         val normalized = expression
             .replace("×", "*")
             .replace("÷", "/")
@@ -23,12 +25,13 @@ class ProgrammerCalculatorEngine {
         private val base: NumberBase
     ) {
         private var position = 0
+        private var euclideanSpan: EuclideanSpan? = null
 
-        fun parse(): Long {
+        fun parse(): CalculationEvaluation<Long> {
             val result = parseXor()
             skipSpaces()
             require(position == input.length) { "Syntaxe incorrecte" }
-            return result
+            return CalculationEvaluation(result, euclideanSpan?.takeIf { it.isWholeExpression(input) }?.result)
         }
 
         // XOR has the lowest precedence, then OR, then AND.
@@ -63,6 +66,8 @@ class ProgrammerCalculatorEngine {
         }
 
         private fun parseTerm(): Long {
+            skipSpaces()
+            val termStart = position
             var value = parseUnary()
             while (true) {
                 skipSpaces()
@@ -73,6 +78,12 @@ class ProgrammerCalculatorEngine {
                         require(divisor != 0L) { "Division par zéro" }
                         if (value == Long.MIN_VALUE && divisor == -1L) throw overflow()
                         value /= divisor
+                    }
+                    eat(EuclideanDivision.OPERATOR) -> {
+                        val divisor = parseUnary()
+                        val pair = EuclideanDivision.divide(value, divisor)
+                        value = pair.scalar
+                        euclideanSpan = EuclideanSpan(termStart, position, pair)
                     }
                     else -> return value
                 }

@@ -36,10 +36,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import com.example.calcstudiopro.domain.AngleUnit
 import com.example.calcstudiopro.domain.CalculatorEngine
+import com.example.calcstudiopro.domain.EuclideanDivision
+import com.example.calcstudiopro.domain.EuclideanComponent
+import com.example.calcstudiopro.domain.EuclideanResult
 import com.example.calcstudiopro.domain.NumberBase
 import com.example.calcstudiopro.domain.ProgrammerCalculatorEngine
 import com.example.calcstudiopro.domain.ApproximationResult
@@ -381,6 +385,9 @@ fun CalculatorScreen(
     var decimalResultOverride by remember { mutableStateOf<Double?>(null) }
     var integerResultOverride by remember { mutableStateOf<Long?>(null) }
     var retainedCalculation by remember { mutableStateOf<RetainedCalculation?>(null) }
+    var frozenPair by remember { mutableStateOf<EuclideanResult?>(null) }
+    var pairSourceBase by remember { mutableStateOf(NumberBase.DEC) }
+    var pairCommitted by remember { mutableStateOf(false) }
     var temporaryPresentation by remember(resultPresentation) { mutableStateOf<ResultPresentation?>(null) }
     var isShiftActive by remember { mutableStateOf(false) }
     var isRadians by rememberSaveable { mutableStateOf(initialAngleUnit == AngleUnit.RADIANS) }
@@ -397,6 +404,8 @@ fun CalculatorScreen(
         decimalResultOverride = null
         integerResultOverride = null
         retainedCalculation = null
+        frozenPair = null
+        pairCommitted = false
         temporaryPresentation = null
         onRecalledInputConsumed()
     }
@@ -419,6 +428,28 @@ fun CalculatorScreen(
         else runCatching {
             programmerEngine.evaluate(expression, numberBase)
         }.getOrNull()
+    }
+    val pairResult = frozenPair ?: remember(expression, numberBase, angleUnit) {
+        runCatching { EuclideanDivision.evaluate(expression, numberBase, angleUnit) }.getOrNull()
+    }
+
+    fun selectPairValue(value: Long) {
+        val input = continuationExpression(CalculatorValue.Integer(value), numberBase)
+        if (input == null) {
+            errorMessage = "Précision insuffisante pour poursuivre"
+            return
+        }
+        expression = input
+        frozenPair = null
+        pairCommitted = false
+        retainedCalculation = null
+        completedDecimalResult = null
+        completedIntegerResult = null
+        decimalResultOverride = null
+        integerResultOverride = null
+        temporaryPresentation = null
+        errorMessage = null
+        isShiftActive = false
     }
 
 
@@ -462,6 +493,14 @@ fun CalculatorScreen(
             NumberBase.OCT -> NumberBase.HEX
             NumberBase.HEX -> NumberBase.DEC
         }
+        if (pairResult != null) {
+            if (frozenPair == null) pairSourceBase = numberBase
+            frozenPair = pairResult
+            pairCommitted = true
+            numberBase = nextBase
+            errorMessage = null
+            return
+        }
         val calculation = retainedCalculation ?: run {
             val value = if (numberBase == NumberBase.DEC) {
                 (completedDecimalResult ?: decimalResultOverride ?: decimalResult)?.let { CalculatorValue.Decimal(it) }
@@ -503,7 +542,7 @@ fun CalculatorScreen(
         val hasUnaryMinus = signIndex >= 0 &&
                 expression[signIndex] == '−' &&
                 (previousIndex < 0 ||
-                        expression[previousIndex] in listOf('+', '−', '×', '÷', '('))
+                        expression[previousIndex] in listOf('+', '−', '×', '÷', EuclideanDivision.OPERATOR, '('))
 
         expression = if (hasUnaryMinus) {
             expression.removeRange(signIndex, signIndex + 1)
@@ -515,7 +554,7 @@ fun CalculatorScreen(
 
     fun endsWithOperand(value: String): Boolean = value.lastOrNull()?.let { character ->
         numberBase.accepts(character.uppercaseChar()) ||
-            (numberBase == NumberBase.DEC && character in listOf('π', 'e', '%')) ||
+            (numberBase == NumberBase.DEC && character in listOf('π', 'e', '%', '‰')) ||
             character in listOf(')', '!')
     } == true
 
@@ -553,7 +592,43 @@ fun CalculatorScreen(
             !activeFunction.hasSeparator && endsWithOperand(value)
     }
 
-    fun onKey(key: String) {
+    fun onKey(rawKey: String) {
+        if (rawKey == "FUNC") return
+        val secondaryAction = if (isShiftActive) when (rawKey) {
+            "×" -> "x!"
+            "÷" -> "Q/R"
+            "%" -> "‰"
+            else -> null
+        } else null
+        val key = secondaryAction ?: rawKey
+        if (secondaryAction != null) isShiftActive = false
+        if (pairCommitted && key !in setOf("Shift", "MODE", "CLM", "AC", "⌫", "=")) {
+            val pair = pairResult ?: return
+            val value = CalculatorValue.Integer(pair.scalar)
+            val input = continuationExpression(value, numberBase) ?: ""
+            retainedCalculation = RetainedCalculation(value, input, numberBase)
+            expression = input
+            frozenPair = null
+            pairCommitted = false
+            completedDecimalResult = null
+            completedIntegerResult = null
+        }
+        if (pairCommitted && key == "⌫" && frozenPair != null) {
+            expression = ""
+            frozenPair = null
+            pairCommitted = false
+            errorMessage = null
+            return
+        }
+        if (key == "AC" || key == "⌫") {
+            frozenPair = null
+            pairCommitted = false
+        }
+        if (key == "=" && !isShiftActive && pairResult != null) {
+            pairCommitted = true
+            errorMessage = null
+            return
+        }
         val retained = retainedCalculation
         if (retained != null) {
             when {
@@ -624,7 +699,7 @@ fun CalculatorScreen(
                     return
                 }
                 else -> {
-                    val continues = key in setOf("+", "−", "×", "÷", "1/x", "x!", "x²", "xʸ", "%", "AND", "OR", "XOR", "NOT")
+                    val continues = key in setOf("+", "−", "×", "÷", "Q/R", "1/x", "x!", "x²", "xʸ", "%", "‰", "AND", "OR", "XOR", "NOT")
                     val input = if (continues) continuationExpression(retained.value, numberBase) else ""
                     if (input == null) {
                         errorMessage = if (numberBase == NumberBase.DEC) "Précision insuffisante pour poursuivre"
@@ -644,7 +719,7 @@ fun CalculatorScreen(
             val previousDecimal = completedDecimalResult
             val previousInteger = completedIntegerResult
             if (previousDecimal != null || previousInteger != null) {
-                val continuesFromResult = key in setOf("+", "−", "×", "÷", "1/x", "x!") ||
+                val continuesFromResult = key in setOf("+", "−", "×", "÷", "Q/R", "1/x", "x!", "%", "‰") ||
                     (key == "x²" && !isShiftActive)
                 expression = if (!continuesFromResult) {
                     ""
@@ -716,12 +791,16 @@ fun CalculatorScreen(
 
             "±" -> toggleSign()
 
-            "%" -> {
+            "%", "‰" -> {
                 if (numberBase != NumberBase.DEC) return
                 val last = expression.lastOrNull()
                 if (last?.isDigit() == true || last == ')' || last == '%') {
-                    expression += "%"
+                    expression += key
                 }
+            }
+
+            "Q/R" -> {
+                if (expression.isNotBlank() && endsWithOperand(expression)) expression += EuclideanDivision.OPERATOR
             }
 
 
@@ -959,7 +1038,7 @@ fun CalculatorScreen(
 
     val decimalKeys = listOf(
         listOf("Shift", "STO/RCL", "CLM", "MODE"),
-        listOf("AC", "ln", "Log", "x!"),
+        listOf("AC", "ln", "Log", "FUNC"),
         listOf("π", "Sin", "Cos", "Tan"),
         listOf("1/x", "x²", "xʸ", "%"),
         listOf("⌫", "(", ")", "÷"),
@@ -970,7 +1049,7 @@ fun CalculatorScreen(
     )
     val programmerKeys = listOf(
         listOf("Shift", "STO/RCL", "CLM", "MODE"),
-        listOf("AC", "ln", "Log", "x!"),
+        listOf("AC", "ln", "Log", "FUNC"),
         listOf("AND", "OR", "XOR", "NOT"),
         listOf("1/x", "x²", "xʸ", "%"),
         listOf("⌫", "(", ")", "÷"),
@@ -1086,7 +1165,9 @@ fun CalculatorScreen(
                     contentAlignment = Alignment.TopEnd
                 ) {
                     Text(
-                        text = if (expression.isEmpty() && retainedCalculation != null) {
+                        text = if (frozenPair != null && pairSourceBase != numberBase) {
+                            "B${pairSourceBase.radix} · $expression"
+                        } else if (expression.isEmpty() && retainedCalculation != null) {
                             val source = retainedCalculation!!
                             "B${source.sourceBase.radix} · ${source.sourceExpression}"
                         } else expression.ifEmpty { "0" },
@@ -1140,7 +1221,33 @@ fun CalculatorScreen(
                             .verticalScroll(rememberScrollState()),
                         horizontalAlignment = Alignment.End
                     ) {
-                        if (resultText.isNotEmpty()) Box(
+                        if (pairResult != null) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
+                            ) {
+                                listOf("Q" to EuclideanComponent.QUOTIENT, "R" to EuclideanComponent.REMAINDER).forEach { (label, component) ->
+                                    val value = pairResult.resolve(component)
+                                    val formatted = if (numberBase == NumberBase.DEC) {
+                                        when {
+                                            preferFraction -> "$value/1"
+                                            isScientific -> formatEngineeringInteger(value)
+                                            else -> value.toString()
+                                        }
+                                    } else formatProgrammerResultForDisplay(value, numberBase)
+                                    Surface(
+                                        modifier = Modifier.testTag("calculator-pair-$label")
+                                            .clickable { selectPairValue(value) },
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = colors.secondaryContainer
+                                    ) {
+                                        Text("$label = $formatted", Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                            color = colors.onSecondaryContainer, fontWeight = FontWeight.SemiBold)
+                                    }
+                                }
+                            }
+                            Text("Q par défaut · Touchez Q ou R pour sélectionner", fontSize = 12.sp, color = colors.onSurfaceVariant)
+                        } else if (resultText.isNotEmpty()) Box(
                             modifier = Modifier.fillMaxWidth().testTag("calculator-result-scroll")
                                 .horizontalScroll(rememberScrollState()),
                             contentAlignment = Alignment.CenterEnd
@@ -1208,7 +1315,7 @@ fun CalculatorScreen(
                                 )
                                 val isFunction = rowIndex < 4 || key == "⌫"
                                 val isShift = key == "Shift"
-                                val isEnabled = calculatorKeyEnabled(
+                                val isEnabled = key != "FUNC" && calculatorKeyEnabled(
                                     key, numberBase, isShiftActive,
                                     key == "." && isShiftActive && canInsertPowArgumentSeparator(expression)
                                 )
@@ -1225,10 +1332,14 @@ fun CalculatorScreen(
                                     key == "." -> ","
                                     key == "x²" -> "√"
                                     key == "xʸ" -> "pow"
+                                    key == "×" -> "x!"
+                                    key == "÷" -> "Q/R"
+                                    key == "%" -> "‰"
                                     key == "=" && numberBase == NumberBase.DEC -> "≈"
                                     else -> null
                                 }
                                 val backgroundColor = when {
+                                    key == "FUNC" -> lerp(Color(0xFF20B8B4), colors.surface, 0.45f)
                                     !isEnabled -> lerp(colors.surface, colors.outline, 0.20f)
                                     isEquals -> colors.primary
                                     isShift && isShiftActive -> Color(0xFFD7A923)
@@ -1240,6 +1351,7 @@ fun CalculatorScreen(
                                     else -> colors.surface
                                 }
                                 val textColor = when {
+                                    key == "FUNC" -> if (backgroundColor.luminance() > 0.4f) Color(0xFF123E40) else Color.White
                                     !isEnabled -> colors.onSurfaceVariant
                                     isEquals -> colors.onPrimary
                                     isShift -> Color(0xFF342600)

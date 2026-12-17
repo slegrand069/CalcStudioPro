@@ -16,7 +16,10 @@ import kotlin.math.atan
 
 class CalculatorEngine {
 
-    fun evaluate(expression: String, angleUnit: AngleUnit = AngleUnit.DEGREES): Double {
+    fun evaluate(expression: String, angleUnit: AngleUnit = AngleUnit.DEGREES): Double =
+        evaluateResult(expression, angleUnit).scalar
+
+    fun evaluateResult(expression: String, angleUnit: AngleUnit = AngleUnit.DEGREES): CalculationEvaluation<Double> {
         val normalized = expression
             .replace("×", "*")
             .replace("÷", "/")
@@ -34,7 +37,9 @@ class CalculatorEngine {
         private var pos = 0
         private var commaIsDecimal = true
 
-        fun parse(): Double {
+        private var euclideanSpan: EuclideanSpan? = null
+
+        fun parse(): CalculationEvaluation<Double> {
             val result = parseExpression()
             skipSpaces()
 
@@ -44,7 +49,7 @@ class CalculatorEngine {
             require(result.isFinite()) {
                 "Résultat non fini"
             }
-            return result
+            return CalculationEvaluation(result, euclideanSpan?.takeIf { it.isWholeExpression(input) }?.result)
         }
 
         // Addition et soustraction
@@ -58,7 +63,7 @@ class CalculatorEngine {
                         val start = pos
                         val right = parseTerm()
                         val rightText = input.substring(start, pos).trim()
-                        value += if (rightText.endsWith("%")) {
+                        value += if (rightText.endsWith("%") || rightText.endsWith("‰")) {
                             value * right
                         } else {
                             right
@@ -69,7 +74,7 @@ class CalculatorEngine {
                         val start = pos
                         val right = parseTerm()
                         val rightText = input.substring(start, pos).trim()
-                        value -= if (rightText.endsWith("%")) {
+                        value -= if (rightText.endsWith("%") || rightText.endsWith("‰")) {
                             value * right
                         } else {
                             right
@@ -83,6 +88,8 @@ class CalculatorEngine {
 
         // Multiplication et division
         private fun parseTerm(): Double {
+            skipSpaces()
+            val termStart = pos
             var factorStart = pos
             var value = parseUnary()
             var canImplicitlyMultiplyFunction =
@@ -104,6 +111,16 @@ class CalculatorEngine {
                             "Division par zéro"
                         }
                         value /= divisor
+                        canImplicitlyMultiplyFunction = false
+                    }
+
+                    eat(EuclideanDivision.OPERATOR) -> {
+                        val left = input.substring(termStart, pos - 1)
+                        val rightStart = pos
+                        val divisor = parseUnary()
+                        val pair = EuclideanDivision.divideDecimal(value, divisor, left, input.substring(rightStart, pos))
+                        value = pair.scalar.toDouble()
+                        euclideanSpan = EuclideanSpan(termStart, pos, pair)
                         canImplicitlyMultiplyFunction = false
                     }
 
@@ -188,6 +205,7 @@ class CalculatorEngine {
                     }
 
                     eat('%') -> value /= 100.0
+                    eat('‰') -> value /= 1000.0
                     else -> return value
                 }
             }
