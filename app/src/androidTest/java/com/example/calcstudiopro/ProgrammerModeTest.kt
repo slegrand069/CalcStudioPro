@@ -109,7 +109,7 @@ class ProgrammerModeTest {
     }
 
     @Test
-    fun storeCompletesTheCurrentCalculationBeforeTheNextDigit() {
+    fun storeAndRecallThroughMemoryPanels() {
         tap("5")
         tap("5")
         tap("STO/RCL")
@@ -118,8 +118,15 @@ class ProgrammerModeTest {
         composeRule.onNodeWithTag("calculator-key-STO/RCL").assertTextContains("RCL")
         assertResult("55")
 
-        tap("6")
-        assertExpression("6")
+        composeRule.onNodeWithTag("calculator-memory-x").performClick()
+        composeRule.onNodeWithTag("calculator-memory-store").performClick()
+        tap("AC")
+        tapShift()
+        tap("STO/RCL")
+        composeRule.onNodeWithTag("calculator-memory-x").performClick()
+        composeRule.onNodeWithTag("calculator-memory-recall").performClick()
+        tap("=")
+        assertResult("55")
     }
 
     @Test

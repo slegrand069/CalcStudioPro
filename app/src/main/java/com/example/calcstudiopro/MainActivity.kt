@@ -102,6 +102,7 @@ import com.example.calcstudiopro.functions.analysis.ui.FunctionAnalysisRoute
 import com.example.calcstudiopro.functions.analysis.ui.FunctionAnalysisViewModel
 import com.example.calcstudiopro.functions.domain.FunctionSlotId
 import com.example.calcstudiopro.functions.persistence.FunctionStudyStore
+import com.example.calcstudiopro.personal.PersonalFunctionLibrary
 import com.example.calcstudiopro.statistics.graph.ui.GraphDemoScreen
 import com.example.calcstudiopro.statistics.graph.ui.StatisticsGraphsRoute
 import com.example.calcstudiopro.statistics.graph.ui.Statistics1DGraphsRoute
@@ -428,6 +429,7 @@ internal fun CalculatorScreen(
     val initialMemories = remember(store) { runCatching { store.load() } }
     var memories by remember(store) { mutableStateOf(initialMemories.getOrDefault(CalculatorMemories())) }
     var panel by remember { mutableStateOf<MemoryPanel?>(null) }
+    var personalLibraryOpen by remember { mutableStateOf(false) }
     var validatedPairExpression by remember { mutableStateOf<String?>(null) }
 
     fun saveMemories(updated: CalculatorMemories): Boolean {
@@ -752,7 +754,13 @@ internal fun CalculatorScreen(
     }
 
     fun onKeyAtEnd(rawKey: String) {
-        if (rawKey == "FUNC") return
+        if (rawKey == "FUNC") {
+            if (numberBase == NumberBase.DEC) {
+                personalLibraryOpen = true
+                isShiftActive = false
+            }
+            return
+        }
         if (rawKey == "STO/RCL" || rawKey == "CLM") {
             panel = when {
                 rawKey == "CLM" -> MemoryPanel.CLM
@@ -1229,6 +1237,10 @@ internal fun CalculatorScreen(
     )
     val keys = if (numberBase == NumberBase.DEC) decimalKeys else programmerKeys
 
+    if (personalLibraryOpen) {
+        PersonalFunctionLibrary(onClose = { personalLibraryOpen = false })
+    }
+
     panel?.let { active ->
         CalculatorMemorySheet(
             panel = active,
@@ -1555,7 +1567,7 @@ internal fun CalculatorScreen(
                                 )
                                 val isFunction = rowIndex < 4 || key == "⌫"
                                 val isShift = key == "Shift"
-                                val isEnabled = key != "FUNC" && calculatorKeyEnabled(
+                                val isEnabled = (key != "FUNC" || numberBase == NumberBase.DEC) && calculatorKeyEnabled(
                                     key, numberBase, isShiftActive,
                                     key == "." && isShiftActive && canInsertPowArgumentSeparator(expression)
                                 )

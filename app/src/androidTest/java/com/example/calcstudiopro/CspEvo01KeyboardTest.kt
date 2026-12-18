@@ -7,9 +7,12 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import com.example.calcstudiopro.ui.theme.CalcStudioProTheme
 import org.junit.Rule
@@ -23,7 +26,9 @@ class CspEvo01KeyboardTest {
         rule.setContent { CalcStudioProTheme(darkTheme = dark) { CalculatorScreen() } }
         for (theme in listOf(false, true)) {
             rule.runOnIdle { dark = theme }
-            rule.onNodeWithTag("calculator-key-FUNC").assertIsNotEnabled().assertTextEquals("FUNC")
+            rule.onNodeWithTag("calculator-key-FUNC").assertIsEnabled().assertTextEquals("FUNC").performClick()
+            rule.onNodeWithText("Fonctions personnelles").assertExists()
+            rule.onNodeWithContentDescription("Fermer").performClick()
             tap("shift-inactive")
             for ((key, label) in listOf("×" to "x!", "÷" to "Q/R", "%" to "‰")) {
                 rule.onNodeWithTag("calculator-key-$key").assert(

@@ -1,0 +1,434 @@
+package com.example.calcstudiopro.personal
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private sealed interface Page {
+    data object Library : Page
+    data class Preview(val function: PersonalFunction) : Page
+    data class Editor(val original: PersonalFunction?, val draft: PersonalFunction, val duplicateOf: String? = null) : Page
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun PersonalFunctionLibrary(onClose: () -> Unit, testStore: PersonalFunctionStore? = null) {
+    val context = LocalContext.current.applicationContext
+    val store = remember(context, testStore) { testStore ?: PersonalFunctionStore(context.filesDir.resolve("personal-functions.json")) }
+    val scope = rememberCoroutineScope()
+    var library by remember { mutableStateOf(FunctionLibrary()) }
+    var loaded by remember { mutableStateOf(false) }
+    var loadFailed by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var page by remember { mutableStateOf<Page>(Page.Library) }
+    var query by remember { mutableStateOf("") }
+    var deleting by remember { mutableStateOf<PersonalFunction?>(null) }
+    LaunchedEffect(store) {
+        val result = withContext(Dispatchers.IO) { runCatching { store.load() } }
+        result.onSuccess { library = it }.onFailure {
+            loadFailed = true
+            message = "Lecture de la bibliothèque impossible. Les données existantes sont conservées."
+        }
+        loaded = true
+    }
+
+    fun persist(updated: FunctionLibrary, after: () -> Unit) {
+        if (busy || !loaded || loadFailed) return
+        busy = true
+        scope.launch {
+            val result = withContext(Dispatchers.IO) { runCatching { store.save(updated) } }
+            if (result.isSuccess) {
+                library = updated
+                after()
+            } else message = "Enregistrement impossible. La bibliothèque précédente est conservée."
+            busy = false
+        }
+    }
+
+    val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) {
+            val snapshot = library
+            scope.launch {
+                val result = withContext(Dispatchers.IO) { runCatching {
+                    val stream = context.contentResolver.openOutputStream(uri, "wt") ?: error("Fichier inaccessible")
+                    stream.bufferedWriter(Charsets.UTF_8).use { it.write(PersonalFunctionJson.encode(snapshot)) }
+                } }
+                message = if (result.isSuccess) "Export terminé." else "Export impossible."
+            }
+        }
+    }
+    val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null && !busy && loaded && !loadFailed) {
+            busy = true
+            val snapshot = library
+            scope.launch {
+                val result = withContext(Dispatchers.IO) { runCatching {
+                    val input = context.contentResolver.openInputStream(uri) ?: error("Fichier inaccessible")
+                    val json = input.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                    val report = PersonalFunctionJson.importInto(json, snapshot)
+                    if (report.imported > 0) store.save(report.library)
+                    report
+                } }
+                result.onSuccess {
+                    library = it.library
+                    message = "Import terminé · ${it.imported} importée(s), ${it.ignored} ignorée(s), ${it.rejected} rejetée(s)."
+                }.onFailure { message = "Import impossible : fichier invalide ou erreur de stockage. Bibliothèque conservée." }
+                busy = false
+            }
+        }
+    }
+
+    when (val current = page) {
+        Page.Library -> ModalBottomSheet(
+            onDismissRequest = { if (!busy) onClose() },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            dragHandle = { BottomSheetDefaults.DragHandle() },
+            modifier = Modifier.testTag("personal-library")
+        ) {
+            val colors = MaterialTheme.colorScheme
+            Column(
+                Modifier.fillMaxWidth().fillMaxHeight(0.88f).padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().background(colors.primaryContainer, RoundedCornerShape(14.dp)).padding(start = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Fonctions personnelles", Modifier.weight(1f), fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold, color = colors.onPrimaryContainer)
+                    IconButton(onClick = onClose, enabled = !busy) { Icon(Icons.Default.Close, "Fermer", tint = colors.onPrimaryContainer) }
+                }
+                FieldFrame("Rechercher") {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        PlainField(query, { query = it }, Modifier.weight(1f), "Nom ou description")
+                        if (query.isNotEmpty()) IconButton(onClick = { query = "" }, modifier = Modifier.size(32.dp)) {
+                            Icon(Icons.Default.Close, "Effacer la recherche")
+                        }
+                    }
+                }
+                val results = remember(library, query) { library.search(query) }
+                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                    when {
+                        !loaded -> CircularProgressIndicator()
+                        loadFailed -> Text("Bibliothèque inaccessible")
+                        results.isEmpty() -> Column(Modifier.align(Alignment.TopCenter).padding(top = 72.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(if (query.isBlank()) "Aucune fonction" else "Aucun résultat",
+                                fontWeight = FontWeight.Bold, fontSize = 22.sp)
+                            Spacer(Modifier.height(8.dp))
+                            Text(if (query.isBlank()) "Ajoutez une fonction ou importez une bibliothèque."
+                                else "Essayez un autre nom ou un mot de la description.",
+                                color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
+                        }
+                        else -> LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(results, key = { it.id }) { f ->
+                                Row(Modifier.fillMaxWidth().background(colors.surfaceVariant, RoundedCornerShape(12.dp))
+                                    .heightIn(min = 70.dp).padding(start = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                                        Text(f.signature, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                        if (f.description.isNotEmpty()) Text(f.description, fontSize = 12.sp,
+                                            color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    IconButton(onClick = { page = Page.Preview(f) }, modifier = Modifier.size(48.dp)) {
+                                        Icon(Icons.Outlined.Info, "Informations sur ${f.name}", tint = colors.primary)
+                                    }
+                                    IconButton(onClick = { page = Page.Editor(f, f) }, enabled = !busy,
+                                        modifier = Modifier.size(48.dp)) { Icon(Icons.Outlined.Edit, "Modifier ${f.name}", tint = colors.primary) }
+                                    IconButton(onClick = { deleting = f }, enabled = !busy, modifier = Modifier.size(48.dp)) {
+                                        Icon(Icons.Default.Close, "Supprimer ${f.name}", tint = colors.error)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Button(onClick = {
+                    page = Page.Editor(null, PersonalFunction(newFunctionId(), "", emptyList(), "", ""))
+                }, enabled = loaded && !loadFailed && !busy, modifier = Modifier.fillMaxWidth().height(48.dp)) {
+                    Text("Ajouter une fonction")
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedButton(onClick = { import.launch(arrayOf("application/json", "text/*")) },
+                        enabled = loaded && !loadFailed && !busy, modifier = Modifier.weight(1f).height(48.dp)) { Text("Importer") }
+                    OutlinedButton(onClick = { export.launch("calcstudiopro-fonctions.json") },
+                        enabled = loaded && !loadFailed && !busy, modifier = Modifier.weight(1f).height(48.dp)) { Text("Exporter") }
+                }
+                Spacer(Modifier.height(6.dp))
+            }
+        }
+        is Page.Preview -> FullPage(onBack = { page = Page.Library }) {
+            PreviewFunction(current.function) { page = Page.Library }
+        }
+        is Page.Editor -> FullPage(onBack = { if (!busy) page = Page.Library }) {
+            FunctionEditor(current, busy, onCancel = { page = Page.Library },
+                onDuplicate = { draft ->
+                    var name = "${draft.name}_copie"
+                    var index = 2
+                    while (library.findByName(name) != null) { name = "${draft.name}_copie$index"; index++ }
+                    page = Page.Editor(null, draft.duplicate().copy(name = name), draft.name)
+                },
+                onSave = { draft ->
+                    val update = runCatching { library.save(draft) }
+                    update.onSuccess { persist(it) { page = Page.Library } }
+                        .onFailure { message = it.message ?: "Identité invalide." }
+                })
+        }
+    }
+    deleting?.let { f ->
+        AlertDialog(onDismissRequest = { deleting = null }, title = { Text("Supprimer ${f.name} ?") },
+            text = { Text("Cette fonction sera supprimée de la bibliothèque.") },
+            dismissButton = { OutlinedButton(onClick = { deleting = null }) { Text("Annuler") } },
+            confirmButton = { TextButton(onClick = {
+                deleting = null
+                persist(library.delete(f.id)) {}
+            }) { Text("Supprimer", color = MaterialTheme.colorScheme.error) } })
+    }
+    message?.let {
+        AlertDialog(onDismissRequest = { message = null }, text = { Text(it) },
+            confirmButton = { TextButton(onClick = { message = null }) { Text("Fermer") } })
+    }
+}
+
+@Composable
+private fun FullPage(onBack: () -> Unit, content: @Composable () -> Unit) {
+    Dialog(onDismissRequest = onBack,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        val view = LocalView.current
+        val background = MaterialTheme.colorScheme.background
+        SideEffect {
+            val window = (view.parent as? DialogWindowProvider)?.window
+            if (window != null) {
+                val controller = WindowCompat.getInsetsController(window, view)
+                controller.isAppearanceLightStatusBars = background.luminance() > 0.5f
+                controller.isAppearanceLightNavigationBars = background.luminance() > 0.5f
+            }
+        }
+        Surface(Modifier.fillMaxSize(), color = background) {
+            Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars).imePadding()) { content() }
+        }
+    }
+}
+
+@Composable
+private fun PageHeader(title: String, onBack: () -> Unit) {
+    Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Retour") }
+        Text(title, Modifier.weight(1f), fontSize = 22.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun PreviewFunction(f: PersonalFunction, onBack: () -> Unit) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        PageHeader("Aperçu de la fonction", onBack)
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text(f.name, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Text(f.signature, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.primary)
+            if (f.description.isNotEmpty()) Text(f.description, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(8.dp))
+            Text("Définition", fontWeight = FontWeight.Bold)
+            Text(f.definition, Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp))
+                .padding(12.dp).horizontalScroll(rememberScrollState()), fontFamily = FontFamily.Monospace)
+        }
+    }
+}
+
+private enum class ToolCategory(val label: String) {
+    PARAMETERS("Paramètres"), MATHS("Maths"), LOGIC("Logique"), ITERATIONS("Itérations"), REFERENCES("Fonctions et mémoires")
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FunctionEditor(
+    page: Page.Editor,
+    busy: Boolean,
+    onCancel: () -> Unit,
+    onDuplicate: (PersonalFunction) -> Unit,
+    onSave: (PersonalFunction) -> Unit
+) {
+    val initial = page.draft
+    var name by remember(initial.id) { mutableStateOf(initial.name) }
+    var parameters by remember(initial.id) { mutableStateOf(initial.parameters.joinToString(", ")) }
+    var description by remember(initial.id) { mutableStateOf(initial.description) }
+    var definition by remember(initial.id) { mutableStateOf(TextFieldValue(initial.definition, TextRange(initial.definition.length))) }
+    var category by remember(initial.id) { mutableStateOf(ToolCategory.PARAMETERS) }
+    var help by remember { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
+    fun draft(): PersonalFunction = initial.copy(
+        name = name.trim(),
+        parameters = if (parameters.isBlank()) emptyList() else parameters.split(',').map(String::trim),
+        description = description,
+        definition = definition.text
+    )
+    fun insert(token: String) {
+        val selection = definition.selection
+        val start = selection.min
+        val end = selection.max
+        val text = definition.text.replaceRange(start, end, token)
+        definition = TextFieldValue(text, TextRange(start + token.length))
+    }
+    val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val toolbar: @Composable () -> Unit = {
+        FunctionToolbar(category, { category = it }, draft().parameters, ::insert, imeVisible)
+    }
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onCancel, enabled = !busy) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Retour") }
+            Text(if (page.duplicateOf != null) "Dupliquer ${page.duplicateOf}"
+                else if (page.original == null) "Nouvelle fonction" else "Modifier la fonction",
+                Modifier.weight(1f), fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            IconButton(onClick = { help = true }) { Text("?", color = MaterialTheme.colorScheme.primary, fontSize = 22.sp) }
+        }
+        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            EditorField(name, { name = it }, "Nom")
+            EditorField(parameters, { parameters = it }, "Paramètres", placeholder = "Aucun paramètre")
+            EditorField(description, { description = it }, "Description facultative")
+            FieldFrame("Définition mathématique", Modifier.fillMaxWidth().heightIn(min = 168.dp)) {
+                BasicTextField(value = definition, onValueChange = { definition = it },
+                    modifier = Modifier.fillMaxWidth().testTag("personal-definition"), minLines = 6,
+                    textStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 15.sp,
+                        color = MaterialTheme.colorScheme.onSurface),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary))
+            }
+            if (!imeVisible) {
+                Spacer(Modifier.height(14.dp))
+                toolbar()
+            }
+        }
+        if (imeVisible) toolbar()
+        Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            if (page.original != null) {
+                OutlinedButton(onClick = { onDuplicate(draft()) }, enabled = !busy, modifier = Modifier.weight(1.15f),
+                    contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Dupliquer", fontSize = 12.sp) }
+            }
+            OutlinedButton(onClick = onCancel, enabled = !busy, modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Annuler", fontSize = 12.sp) }
+            OutlinedButton(onClick = {}, enabled = false, modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Tester", fontSize = 12.sp) }
+            Button(onClick = { focus.clearFocus(); onSave(draft()) }, enabled = !busy, modifier = Modifier.weight(1.35f),
+                contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Enregistrer", fontSize = 12.sp) }
+        }
+    }
+    if (help) AlertDialog(onDismissRequest = { help = false }, title = { Text("Éditeur de fonction") },
+        text = { Text("Séparez les paramètres par des virgules. La définition est conservée telle quelle. Le test sera disponible dans FUNC02.") },
+        confirmButton = { TextButton(onClick = { help = false }) { Text("Fermer") } })
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FunctionToolbar(
+    category: ToolCategory, onCategory: (ToolCategory) -> Unit, parameters: List<String>,
+    onInsert: (String) -> Unit, compact: Boolean
+) {
+    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp))
+        .padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (compact) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                ToolCategory.entries.forEach { ToolChip(it.label, category == it) { onCategory(it) } }
+            }
+        } else {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                ToolCategory.entries.forEach { ToolChip(it.label, category == it) { onCategory(it) } }
+            }
+        }
+        val tokens = when (category) {
+            ToolCategory.PARAMETERS -> parameters.filter { it.isNotBlank() } + listOf("(", ")")
+            ToolCategory.MATHS -> listOf("+", "−", "*", "/", "^", "(", ")", "π", "sqrt(", "ln(", "sin(", "cos(")
+            else -> emptyList()
+        }
+        if (tokens.isEmpty()) {
+            Text("Disponible dans un prochain lot.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+        } else Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            tokens.forEach { token ->
+                OutlinedButton(onClick = { onInsert(token) }, contentPadding = PaddingValues(horizontal = 12.dp),
+                    modifier = Modifier.height(38.dp).widthIn(min = 64.dp)) { Text(token, fontSize = 13.sp) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EditorField(value: String, onChange: (String) -> Unit, label: String, placeholder: String = "") {
+    FieldFrame(label) {
+        PlainField(value, onChange, Modifier.fillMaxWidth().testTag("personal-field-$label"), placeholder)
+    }
+}
+
+@Composable
+private fun FieldFrame(label: String, modifier: Modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp), content: @Composable () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(10.dp)
+    Column(modifier.border(1.dp, colors.outline, shape).background(colors.surface, shape)
+        .padding(horizontal = 12.dp, vertical = 6.dp)) {
+        Text(label, fontSize = 11.sp, color = colors.onSurfaceVariant)
+        content()
+    }
+}
+
+@Composable
+private fun PlainField(value: String, onChange: (String) -> Unit, modifier: Modifier, placeholder: String) {
+    val colors = MaterialTheme.colorScheme
+    BasicTextField(value, onChange, modifier, singleLine = true,
+        textStyle = TextStyle(fontSize = 15.sp, color = colors.onSurface),
+        cursorBrush = SolidColor(colors.primary),
+        decorationBox = { inner ->
+            Box {
+                if (value.isEmpty() && placeholder.isNotEmpty()) Text(placeholder, fontSize = 15.sp, color = colors.onSurfaceVariant)
+                inner()
+            }
+        })
+}
+
+@Composable
+private fun ToolChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(onClick = onClick, shape = RoundedCornerShape(24.dp),
+        color = if (selected) colors.primaryContainer else colors.surface,
+        modifier = Modifier.height(40.dp)) {
+        Box(Modifier.padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
+            Text(label, fontSize = 12.sp, color = colors.primary)
+        }
+    }
+}
