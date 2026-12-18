@@ -49,7 +49,8 @@ class CspEvo01KeyboardTest {
     }
 
     @Test fun memoryUsesDefaultQuotientOrSelectedRemainder() {
-        rule.setContent { CalcStudioProTheme { CalculatorScreen() } }
+        val store = TestCalculatorMemoryStore()
+        rule.setContent { CalcStudioProTheme { CalculatorScreen(memoryStore = store) } }
         fun enterPair() {
             tap("key-AC")
             tap("key-6")
@@ -62,9 +63,13 @@ class CspEvo01KeyboardTest {
             enterPair()
             if (selectRemainder) rule.onNodeWithTag("calculator-pair-R").performClick()
             tap("key-STO/RCL")
+            rule.onNodeWithTag("calculator-memory-x").performClick()
+            rule.onNodeWithTag("calculator-memory-store").performClick()
             tap("key-AC")
             tap("shift-inactive")
             tap("key-STO/RCL")
+            rule.onNodeWithTag("calculator-memory-x").performClick()
+            rule.onNodeWithTag("calculator-memory-recall").performClick()
             tap("key-=")
             rule.onNodeWithTag("calculator-result").assertTextEquals(if (selectRemainder) "2" else "1")
         }

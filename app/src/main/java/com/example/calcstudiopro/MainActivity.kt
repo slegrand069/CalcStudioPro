@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import com.example.calcstudiopro.domain.AngleUnit
@@ -358,7 +359,7 @@ private fun CalculatorIndicator(
 }
 
 @Composable
-fun CalculatorScreen(
+internal fun CalculatorScreen(
     onOpenSettings: () -> Unit = {},
     onOpenModeSelector: () -> Unit = {},
     onCalculationValidated: (expression: String, displayResult: String, value: Double) -> Unit = { _, _, _ -> },
@@ -371,7 +372,8 @@ fun CalculatorScreen(
     settingsLoaded: Boolean = true,
     onAngleUnitChange: (AngleUnit) -> Unit = {},
     onNotationChange: (CalculatorNotation) -> Unit = {},
-    onResultPresentationChange: (ResultPresentation) -> Unit = {}
+    onResultPresentationChange: (ResultPresentation) -> Unit = {},
+    memoryStore: CalculatorMemoryStore? = null
 ) {
     val colors = MaterialTheme.colorScheme
     val engine = remember { CalculatorEngine() }
@@ -392,8 +394,31 @@ fun CalculatorScreen(
     var isShiftActive by remember { mutableStateOf(false) }
     var isRadians by rememberSaveable { mutableStateOf(initialAngleUnit == AngleUnit.RADIANS) }
     var isScientific by rememberSaveable { mutableStateOf(initialNotation == CalculatorNotation.SCIENTIFIC) }
-    var memoryValue by remember { mutableDoubleStateOf(0.0) }
-    var memoryIntegerValue by remember { mutableStateOf<Long?>(null) }
+    val context = LocalContext.current
+    val store = remember(context, memoryStore) { memoryStore ?: PreferencesCalculatorMemoryStore(context) }
+    val initialMemories = remember(store) { runCatching { store.load() } }
+    var memories by remember(store) { mutableStateOf(initialMemories.getOrDefault(CalculatorMemories())) }
+    var panel by remember { mutableStateOf<MemoryPanel?>(null) }
+    var validatedPairExpression by remember { mutableStateOf<String?>(null) }
+
+    fun saveMemories(updated: CalculatorMemories): Boolean {
+        if (initialMemories.isFailure) {
+            errorMessage = "Lecture des mémoires impossible"
+            return false
+        }
+        return try {
+            store.save(updated)
+            memories = updated
+            true
+        } catch (_: Exception) {
+            errorMessage = "Enregistrement des mémoires impossible"
+            false
+        }
+    }
+
+    fun validateAns(value: CalculatorValue) {
+        saveMemories(memories.withAns(value))
+    }
 
     LaunchedEffect(recalledInput?.id) {
         val request = recalledInput ?: return@LaunchedEffect
@@ -406,6 +431,7 @@ fun CalculatorScreen(
         retainedCalculation = null
         frozenPair = null
         pairCommitted = false
+        validatedPairExpression = null
         temporaryPresentation = null
         onRecalledInputConsumed()
     }
@@ -439,6 +465,8 @@ fun CalculatorScreen(
             errorMessage = "Précision insuffisante pour poursuivre"
             return
         }
+        if (validatedPairExpression == expression) validateAns(CalculatorValue.Integer(value))
+        validatedPairExpression = null
         expression = input
         frozenPair = null
         pairCommitted = false
@@ -452,13 +480,6 @@ fun CalculatorScreen(
         isShiftActive = false
     }
 
-
-    fun formatExpressionNumber(number: Double): String {
-        return BigDecimal.valueOf(number)
-            .setScale(10, java.math.RoundingMode.HALF_UP)
-            .stripTrailingZeros()
-            .toPlainString()
-    }
 
     fun currentDisplayedDecimalResult(): Double? = retainedCalculation?.let {
         when (val value = it.value) {
@@ -565,6 +586,39 @@ fun CalculatorScreen(
         expression += token
     }
 
+    fun currentMemoryValue(): CalculatorValue? {
+        pairResult?.let { return CalculatorValue.Integer(it.scalar) }
+        retainedCalculation?.let { return it.value }
+        return if (numberBase == NumberBase.DEC) {
+            currentDisplayedDecimalResult()?.takeIf { it.isFinite() }?.let { CalculatorValue.Decimal(it) }
+        } else currentDisplayedIntegerResult()?.let { CalculatorValue.Integer(it) }
+    }
+
+    fun insertStoredValue(value: CalculatorValue): Boolean {
+        val token = memoryInsertion(value, numberBase)
+        if (token == null) {
+            errorMessage = "Valeur incompatible avec cette base"
+            return false
+        }
+        if (retainedCalculation != null || completedDecimalResult != null ||
+            completedIntegerResult != null || pairCommitted) {
+            expression = ""
+        }
+        retainedCalculation = null
+        frozenPair = null
+        pairCommitted = false
+        validatedPairExpression = null
+        completedDecimalResult = null
+        completedIntegerResult = null
+        decimalResultOverride = null
+        integerResultOverride = null
+        temporaryPresentation = null
+        errorMessage = null
+        isShiftActive = false
+        appendExpressionToken(token)
+        return true
+    }
+
     fun canInsertPowArgumentSeparator(value: String): Boolean {
         data class FunctionFrame(val name: String?, var hasSeparator: Boolean = false)
 
@@ -594,6 +648,16 @@ fun CalculatorScreen(
 
     fun onKey(rawKey: String) {
         if (rawKey == "FUNC") return
+        if (rawKey == "STO/RCL" || rawKey == "CLM") {
+            panel = when {
+                rawKey == "CLM" -> MemoryPanel.CLM
+                isShiftActive -> MemoryPanel.RCL
+                else -> MemoryPanel.STO
+            }
+            isShiftActive = false
+            return
+        }
+        if (rawKey !in setOf("Shift", "MODE", "=")) validatedPairExpression = null
         val secondaryAction = if (isShiftActive) when (rawKey) {
             "×" -> "x!"
             "÷" -> "Q/R"
@@ -626,7 +690,9 @@ fun CalculatorScreen(
         }
         if (key == "=" && !isShiftActive && pairResult != null) {
             pairCommitted = true
+            validatedPairExpression = expression
             errorMessage = null
+            validateAns(CalculatorValue.Integer(pairResult.scalar))
             return
         }
         val retained = retainedCalculation
@@ -648,6 +714,7 @@ fun CalculatorScreen(
                         onCalculationValidated(source, if (isScientific) formatEngineeringResult(value) else formatResult(value), value)
                     }
                     errorMessage = null
+                    validateAns(retained.value)
                     return
                 }
                 key == "=" -> Unit
@@ -656,30 +723,6 @@ fun CalculatorScreen(
                     retainedCalculation = null
                     completedDecimalResult = null
                     completedIntegerResult = null
-                }
-                key == "STO/RCL" && !isShiftActive -> {
-                    val value = retained.value
-                    if (numberBase == NumberBase.DEC) {
-                        if (continuationExpression(value, NumberBase.DEC) == null) {
-                            errorMessage = "Précision insuffisante pour la mémoire"
-                            return
-                        }
-                        memoryValue = when (value) {
-                            is CalculatorValue.Decimal -> value.value
-                            is CalculatorValue.Integer -> value.value.toDouble()
-                        }
-                        memoryIntegerValue = null
-                    } else {
-                        val input = continuationExpression(value, numberBase)
-                        if (input == null) {
-                            errorMessage = "Revenez en B10 pour poursuivre le calcul"
-                            return
-                        }
-                        memoryIntegerValue = programmerEngine.evaluate(input, numberBase)
-                        memoryValue = memoryIntegerValue!!.toDouble()
-                    }
-                    errorMessage = null
-                    return
                 }
                 key == "LSh" || key == "RSh" -> {
                     val input = continuationExpression(retained.value, numberBase)
@@ -724,7 +767,7 @@ fun CalculatorScreen(
                 expression = if (!continuesFromResult) {
                     ""
                 } else if (numberBase == NumberBase.DEC && previousDecimal != null) {
-                    formatExpressionNumber(previousDecimal)
+                    continuationExpression(CalculatorValue.Decimal(previousDecimal), NumberBase.DEC)!!
                 } else {
                     formatProgrammerResult(previousInteger ?: 0L, numberBase)
                 }
@@ -748,38 +791,6 @@ fun CalculatorScreen(
                 if (expression.isNotEmpty()) {
                     expression = expression.dropLast(1)
                 }
-            }
-
-            "STO/RCL" -> {
-                if (isShiftActive) {
-                    // RCL : rappeler la mémoire dans l'expression
-                    val recalledValue = if (numberBase == NumberBase.DEC) {
-                        formatExpressionNumber(memoryValue)
-                    } else {
-                        formatProgrammerResult(memoryIntegerValue ?: memoryValue.toLong(), numberBase)
-                    }
-                    appendExpressionToken(recalledValue)
-                    isShiftActive = false
-                } else {
-                    // STO : mémoriser le résultat courant
-                    if (numberBase == NumberBase.DEC && expression.isNotBlank() && decimalResult != null) {
-                        memoryValue = decimalResult
-                        memoryIntegerValue = null
-                        completedDecimalResult = decimalResult
-                        completedIntegerResult = null
-                    } else if (numberBase != NumberBase.DEC && expression.isNotBlank() && integerResult != null) {
-                        memoryIntegerValue = integerResult
-                        memoryValue = integerResult.toDouble()
-                        completedIntegerResult = integerResult
-                        completedDecimalResult = null
-                    }
-                }
-            }
-
-            "CLM" -> {
-                // Effacer la mémoire
-                memoryValue = 0.0
-                memoryIntegerValue = null
             }
 
             "Shift" -> {
@@ -883,6 +894,8 @@ fun CalculatorScreen(
                         temporaryPresentation = ResultPresentation.DECIMAL
                         isShiftActive = false
                         errorMessage = null
+                        currentMemoryValue()?.let(::validateAns)
+                        if (pairResult != null) validatedPairExpression = expression
                         return
                     }
 
@@ -896,6 +909,8 @@ fun CalculatorScreen(
                         is ApproximationResult.Success -> {
                             temporaryPresentation = ResultPresentation.FRACTION
                             errorMessage = null
+                            currentMemoryValue()?.let(::validateAns)
+                            if (pairResult != null) validatedPairExpression = expression
                         }
 
                         is ApproximationResult.Failure -> {
@@ -923,9 +938,11 @@ fun CalculatorScreen(
                                 formatResult(validatedResult)
                             }
                             onCalculationValidated(sourceExpression, displayResult, validatedResult)
+                            validateAns(CalculatorValue.Decimal(validatedResult))
                         } else {
                             completedIntegerResult = programmerEngine.evaluate(expression, numberBase)
                             completedDecimalResult = null
+                            validateAns(CalculatorValue.Integer(completedIntegerResult!!))
                         }
                         errorMessage = null
 
@@ -1060,6 +1077,25 @@ fun CalculatorScreen(
     )
     val keys = if (numberBase == NumberBase.DEC) decimalKeys else programmerKeys
 
+    panel?.let { active ->
+        CalculatorMemorySheet(
+            panel = active,
+            memories = memories,
+            current = currentMemoryValue(),
+            onDismiss = { panel = null },
+            onStore = { letter ->
+                val value = currentMemoryValue()
+                if (value != null && saveMemories(memories.store(letter, value))) panel = null
+            },
+            onRecall = { letter ->
+                val inserted = memories.values[letter]?.let(::insertStoredValue) ?: false
+                if (inserted) panel = null
+                inserted
+            },
+            onChange = { saveMemories(it) }
+        )
+    }
+
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -1108,6 +1144,7 @@ fun CalculatorScreen(
                 }
 
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -1142,6 +1179,10 @@ fun CalculatorScreen(
                         )
                     }
                     CalculatorIndicator("B${numberBase.radix}", "calculator-base-toggle", onClick = ::cycleNumberBase)
+                    Spacer(Modifier.weight(1f))
+                    CalculatorIndicator("ANS", "calculator-ans", enabled = memories.ans != null) {
+                        memories.ans?.let(::insertStoredValue)
+                    }
                 }
             }
 

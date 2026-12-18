@@ -83,7 +83,6 @@ class TrigFunctionEntryTest {
         assertShiftedInsertion("x²", "sqrt(")
         assertShiftedInsertion("xʸ", "pow(")
         assertShiftedInsertion("π", "e")
-        assertShiftedInsertion("STO/RCL", "0")
     }
 
     @Test
@@ -96,7 +95,6 @@ class TrigFunctionEntryTest {
         assertShiftedInsertionAfterOperand("x²", "2×sqrt(")
         assertShiftedInsertionAfterOperand("xʸ", "2×pow(")
         assertShiftedInsertionAfterOperand("π", "2×e")
-        assertShiftedInsertionAfterOperand("STO/RCL", "2×0")
     }
 
     @Test
@@ -255,26 +253,36 @@ class TrigFunctionEntryTest {
     fun memoryCanBeStoredRecalledAndClearedWithoutImplicitMultiplication() {
         tapKey("3")
         tapKey("STO/RCL")
+        composeRule.onNodeWithTag("calculator-memory-x").performClick()
+        composeRule.onNodeWithTag("calculator-memory-store").performClick()
         assertExpression("3")
 
         tapKey("AC")
         tapShift()
         tapKey("STO/RCL")
-        assertExpression("3")
+        composeRule.onNodeWithTag("calculator-memory-x").performClick()
+        composeRule.onNodeWithTag("calculator-memory-recall").performClick()
+        assertExpression("(3)")
         assertShiftState(false)
 
         tapKey("AC")
         tapKey("2")
         tapShift()
         tapKey("STO/RCL")
-        assertExpression("2×3")
+        composeRule.onNodeWithTag("calculator-memory-x").performClick()
+        composeRule.onNodeWithTag("calculator-memory-recall").performClick()
+        assertExpression("2×(3)")
         assertResult("6")
 
         tapKey("AC")
         tapKey("CLM")
+        composeRule.onNodeWithTag("calculator-memory-reset-all").performClick()
+        composeRule.onNodeWithTag("calculator-memory-confirm").performClick()
         tapShift()
         tapKey("STO/RCL")
-        assertExpression("0")
+        composeRule.onNodeWithTag("calculator-memory-x").performClick()
+        composeRule.onNodeWithTag("calculator-memory-recall").performClick()
+        assertExpression("(0)")
         assertResult("0")
     }
 
