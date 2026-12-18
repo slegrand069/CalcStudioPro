@@ -187,7 +187,7 @@ class SettingsNavigationTest {
         tap("AC")
         tap("Shift")
         tap("=")
-        assertResult("")
+        composeRule.onNodeWithTag("calculator-result").assertDoesNotExist()
         composeRule.onNodeWithTag("calculator-expression").assertTextEquals("0")
     }
 

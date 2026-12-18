@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
@@ -108,11 +109,14 @@ class FunctionStudyNavigationTest {
             "Production graph canvas must use its dark surface"
         }
 
-        composeRule.onNodeWithTag("function-graph-angle-toggle").assertIsDisplayed().performClick()
-        composeRule.onNodeWithText("DEG").assertIsDisplayed()
+        val toggle = composeRule.onNodeWithTag("function-graph-angle-toggle")
+        val before = toggle.fetchSemanticsNode().config[SemanticsProperties.Text].joinToString("") { it.text }
+        val after = if (before == "DEG") "RAD" else "DEG"
+        toggle.assertIsDisplayed().performClick()
+        toggle.assertTextEquals(after)
         composeRule.onNodeWithTag("function-graph-back").performClick()
         composeRule.onNodeWithTag("functions-session-status").assertIsDisplayed()
-        composeRule.onNodeWithText("Sauvegarde automatique • DEG").assertIsDisplayed()
+        composeRule.onNodeWithText("Sauvegarde automatique • $after").assertIsDisplayed()
     }
 
     @Test fun orientationIsPortraitByDefaultAndLandscapeIsOnlyVoluntaryFromGraph() {

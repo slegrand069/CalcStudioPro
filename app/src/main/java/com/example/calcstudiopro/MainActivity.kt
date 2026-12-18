@@ -102,7 +102,10 @@ import com.example.calcstudiopro.functions.analysis.ui.FunctionAnalysisRoute
 import com.example.calcstudiopro.functions.analysis.ui.FunctionAnalysisViewModel
 import com.example.calcstudiopro.functions.domain.FunctionSlotId
 import com.example.calcstudiopro.functions.persistence.FunctionStudyStore
-import com.example.calcstudiopro.personal.PersonalFunctionLibrary
+import com.example.calcstudiopro.personal.*
+import com.example.calcstudiopro.domain.PersonalCalculationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.example.calcstudiopro.statistics.graph.ui.GraphDemoScreen
 import com.example.calcstudiopro.statistics.graph.ui.StatisticsGraphsRoute
 import com.example.calcstudiopro.statistics.graph.ui.Statistics1DGraphsRoute
@@ -402,7 +405,8 @@ internal fun CalculatorScreen(
     onAngleUnitChange: (AngleUnit) -> Unit = {},
     onNotationChange: (CalculatorNotation) -> Unit = {},
     onResultPresentationChange: (ResultPresentation) -> Unit = {},
-    memoryStore: CalculatorMemoryStore? = null
+    memoryStore: CalculatorMemoryStore? = null,
+    personalStore: PersonalFunctionStore? = null
 ) {
     val colors = MaterialTheme.colorScheme
     val engine = remember { CalculatorEngine() }
@@ -430,6 +434,15 @@ internal fun CalculatorScreen(
     var memories by remember(store) { mutableStateOf(initialMemories.getOrDefault(CalculatorMemories())) }
     var panel by remember { mutableStateOf<MemoryPanel?>(null) }
     var personalLibraryOpen by remember { mutableStateOf(false) }
+    val functionsStore = remember(context, personalStore) {
+        personalStore ?: PersonalFunctionStore(context.applicationContext.filesDir.resolve("personal-functions.json"))
+    }
+    var personalLibrary by remember(functionsStore) { mutableStateOf(FunctionLibrary()) }
+    var personalChanged by remember(functionsStore) { mutableStateOf(false) }
+    LaunchedEffect(functionsStore) {
+        val loaded = withContext(Dispatchers.IO) { runCatching { functionsStore.load() }.getOrNull() }
+        if (!personalChanged && loaded != null) personalLibrary = loaded
+    }
     var validatedPairExpression by remember { mutableStateOf<String?>(null) }
 
     fun saveMemories(updated: CalculatorMemories): Boolean {
@@ -475,21 +488,27 @@ internal fun CalculatorScreen(
 
     val angleUnit = if (isRadians) AngleUnit.RADIANS else AngleUnit.DEGREES
 
-    val decimalResult = remember(expression, angleUnit, numberBase) {
+    val personalContext = remember(personalLibrary, memories, angleUnit) {
+        PersonalFunctionEvaluationContext(personalLibrary, memories.values, angleUnit)
+    }
+    val decimalEvaluation = remember(expression, personalContext, numberBase) {
         if (numberBase != NumberBase.DEC || expression.isBlank()) null
         else runCatching {
-            engine.evaluate(expression, angleUnit)
+            engine.evaluatePersonal(expression, personalContext)
         }.getOrNull()
     }
+    val decimalResult = decimalEvaluation?.scalar
     val integerResult = remember(expression, numberBase) {
         if (numberBase == NumberBase.DEC || expression.isBlank()) null
         else runCatching {
             programmerEngine.evaluate(expression, numberBase)
         }.getOrNull()
     }
-    val pairResult = frozenPair ?: remember(expression, numberBase, angleUnit) {
+    val otherPair = remember(expression, numberBase, angleUnit) {
+        if (numberBase == NumberBase.DEC) null else
         runCatching { EuclideanDivision.evaluate(expression, numberBase, angleUnit) }.getOrNull()
     }
+    val pairResult = frozenPair ?: decimalEvaluation?.pair ?: otherPair
 
     fun selectPairValue(value: Long) {
         val input = continuationExpression(CalculatorValue.Integer(value), numberBase)
@@ -631,7 +650,8 @@ internal fun CalculatorScreen(
 
     fun startsOperand(value: String): Boolean = value.firstOrNull()?.let {
         numberBase.accepts(it.uppercaseChar()) || it in listOf('(', 'π') ||
-            (numberBase == NumberBase.DEC && it == 'e')
+            (numberBase == NumberBase.DEC && (it == 'e' ||
+                Regex("^[A-Za-z_][A-Za-z0-9_]*\\s*\\(").containsMatchIn(value)))
     } == true
 
     fun insertStoredValue(value: CalculatorValue): Boolean {
@@ -708,6 +728,20 @@ internal fun CalculatorScreen(
         return true
     }
 
+    fun insertPersonalFunction(function: PersonalFunction) {
+        if (numberBase != NumberBase.DEC || !prepareCursorEditing()) return
+        val position = ExpressionCursor(expression, cursor).let { it.at(it.offset).offset }
+        val prefix = expression.substring(0, position)
+        val suffix = expression.substring(position)
+        val (call, caret) = personalCallInsertion(function)
+        val before = if (endsWithOperand(prefix)) "×" else ""
+        val after = if (startsOperand(suffix)) "×" else ""
+        expression = prefix + before + call + after + suffix
+        cursor = position + before.length + caret
+        isShiftActive = false
+        personalLibraryOpen = false
+    }
+
     fun moveCursor(target: Int? = null, direction: Int = 0, toEnd: Boolean = false) {
         val mappedTarget = if (target != null && frozenPair != null && pairSourceBase != numberBase) {
             runCatching {
@@ -727,30 +761,30 @@ internal fun CalculatorScreen(
     }
 
     fun canInsertPowArgumentSeparator(value: String): Boolean {
-        data class FunctionFrame(val name: String?, var hasSeparator: Boolean = false)
+        data class FunctionFrame(val name: String?, var separators: Int = 0)
 
         val frames = mutableListOf<FunctionFrame>()
         value.forEachIndexed { index, character ->
             when (character) {
                 '(' -> {
                     var nameStart = index
-                    while (nameStart > 0 && value[nameStart - 1].isLetter()) {
+                    while (nameStart > 0 && (value[nameStart - 1].isLetterOrDigit() || value[nameStart - 1] == '_')) {
                         nameStart--
                     }
                     val name = value.substring(nameStart, index)
                         .takeIf { it.isNotEmpty() }
-                        ?.lowercase()
                     frames += FunctionFrame(name)
                 }
 
                 ')' -> if (frames.isNotEmpty()) frames.removeAt(frames.lastIndex)
-                ',' -> frames.lastOrNull()?.hasSeparator = true
+                ',' -> frames.lastOrNull()?.let { it.separators++ }
             }
         }
 
         val activeFunction = frames.lastOrNull() ?: return false
-        return activeFunction.name == "pow" &&
-            !activeFunction.hasSeparator && endsWithOperand(value)
+        val count = if (activeFunction.name == "pow") 2
+            else activeFunction.name?.let { personalLibrary.findByName(it)?.parameters?.size } ?: 0
+        return activeFunction.separators < count - 1 && endsWithOperand(value)
     }
 
     fun onKeyAtEnd(rawKey: String) {
@@ -1042,7 +1076,7 @@ internal fun CalculatorScreen(
                     try {
                         if (numberBase == NumberBase.DEC) {
                             val sourceExpression = expression
-                            val validatedResult = engine.evaluate(sourceExpression, angleUnit)
+                            val validatedResult = engine.evaluatePersonal(sourceExpression, personalContext).scalar
                             completedDecimalResult = validatedResult
                             completedIntegerResult = null
                             val displayResult = if (isScientific) {
@@ -1063,6 +1097,10 @@ internal fun CalculatorScreen(
                         completedDecimalResult = null
                         completedIntegerResult = null
                         errorMessage = if (e.message == "Overflow") "Overflow" else "Erreur de calcul"
+                    } catch (e: PersonalCalculationException) {
+                        completedDecimalResult = null
+                        completedIntegerResult = null
+                        errorMessage = e.message ?: "Erreur de calcul"
                     } catch (e: IllegalArgumentException) {
                         completedDecimalResult = null
                         completedIntegerResult = null
@@ -1238,7 +1276,11 @@ internal fun CalculatorScreen(
     val keys = if (numberBase == NumberBase.DEC) decimalKeys else programmerKeys
 
     if (personalLibraryOpen) {
-        PersonalFunctionLibrary(onClose = { personalLibraryOpen = false })
+        PersonalFunctionLibrary(
+            onClose = { personalLibraryOpen = false }, testStore = functionsStore,
+            evaluationContext = personalContext, onInsert = ::insertPersonalFunction,
+            onLibraryChanged = { personalLibrary = it; personalChanged = true }
+        )
     }
 
     panel?.let { active ->
@@ -1528,6 +1570,8 @@ internal fun CalculatorScreen(
                                 fontSize = 12.sp, color = colors.onSurfaceVariant
                             )
                         }
+                        val statusSignature = if (numberBase == NumberBase.DEC && retainedCalculation == null)
+                            contextualSignature(expression, cursor, personalLibrary) else null
                         errorMessage?.let { message ->
                             Text(
                                 text = message,
@@ -1538,6 +1582,11 @@ internal fun CalculatorScreen(
                                 fontWeight = FontWeight.Medium,
                                 textAlign = androidx.compose.ui.text.style.TextAlign.End
                             )
+                        } ?: statusSignature?.let { signature ->
+                            Text(signature, Modifier.fillMaxWidth().testTag("calculator-signature"),
+                                fontSize = 14.sp, lineHeight = 20.sp, color = colors.onSurfaceVariant,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         }
                     }
                 }

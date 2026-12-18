@@ -6,8 +6,14 @@ internal data class ExpressionCursor(val text: String = "", val offset: Int = 0)
         val result = mutableListOf(0)
         var index = 0
         while (index < text.length) {
-            val token = atomicTokens.firstOrNull { text.startsWith(it, index, ignoreCase = true) }
-            index += token?.length ?: 1
+            val operator = atomicTokens.firstOrNull { text.startsWith(it, index, ignoreCase = true) }
+            if (operator != null) index += operator.length
+            else if (text[index].isLetter() || text[index] == '_') {
+                var end = index + 1
+                while (end < text.length && (text[end].isLetterOrDigit() || text[end] == '_')) end++
+                if (end < text.length && text[end] == '(') index = end + 1
+                else index++
+            } else index++
             result += index
         }
         return result
@@ -34,6 +40,13 @@ internal data class ExpressionCursor(val text: String = "", val offset: Int = 0)
     fun backspace(): ExpressionCursor {
         val position = at(offset).offset
         val previous = boundaries.lastOrNull { it < position } ?: return copy(offset = 0)
+        if (text[position - 1] == '(') {
+            var end = position
+            while (end < text.length && text[end] == ',') end++
+            if (end < text.length && text[end] == ')') {
+                return ExpressionCursor(text.removeRange(previous, end + 1), previous)
+            }
+        }
         return ExpressionCursor(text.removeRange(previous, position), previous).let { it.at(it.offset) }
     }
 

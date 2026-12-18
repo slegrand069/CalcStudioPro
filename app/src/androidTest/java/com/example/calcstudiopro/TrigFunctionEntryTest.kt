@@ -59,7 +59,8 @@ class TrigFunctionEntryTest {
 
         resetExpression()
         enterFiveAndEvaluate()
-        tapKey("x!")
+        tapShift()
+        tapKey("×", consumesShift = true)
         assertExpression("5!")
         assertResult("120")
     }

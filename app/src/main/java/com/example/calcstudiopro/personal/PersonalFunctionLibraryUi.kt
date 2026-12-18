@@ -40,6 +40,8 @@ import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.example.calcstudiopro.domain.CalculatorEngine
+import com.example.calcstudiopro.formatResult
 
 private sealed interface Page {
     data object Library : Page
@@ -49,7 +51,12 @@ private sealed interface Page {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun PersonalFunctionLibrary(onClose: () -> Unit, testStore: PersonalFunctionStore? = null) {
+internal fun PersonalFunctionLibrary(
+    onClose: () -> Unit, testStore: PersonalFunctionStore? = null,
+    evaluationContext: PersonalFunctionEvaluationContext? = null,
+    onInsert: (PersonalFunction) -> Unit = {},
+    onLibraryChanged: (FunctionLibrary) -> Unit = {}
+) {
     val context = LocalContext.current.applicationContext
     val store = remember(context, testStore) { testStore ?: PersonalFunctionStore(context.filesDir.resolve("personal-functions.json")) }
     val scope = rememberCoroutineScope()
@@ -61,6 +68,10 @@ internal fun PersonalFunctionLibrary(onClose: () -> Unit, testStore: PersonalFun
     var page by remember { mutableStateOf<Page>(Page.Library) }
     var query by remember { mutableStateOf("") }
     var deleting by remember { mutableStateOf<PersonalFunction?>(null) }
+    var renaming by remember { mutableStateOf<PersonalFunction?>(null) }
+    val effectiveContext = evaluationContext?.copy(functions = library)
+        ?: PersonalFunctionEvaluationContext(library, emptyMap(), com.example.calcstudiopro.domain.AngleUnit.DEGREES)
+    val dependencies = remember(library, effectiveContext) { ParsedFunctionDependencies(library, effectiveContext) }
     LaunchedEffect(store) {
         val result = withContext(Dispatchers.IO) { runCatching { store.load() } }
         result.onSuccess { library = it }.onFailure {
@@ -77,6 +88,7 @@ internal fun PersonalFunctionLibrary(onClose: () -> Unit, testStore: PersonalFun
             val result = withContext(Dispatchers.IO) { runCatching { store.save(updated) } }
             if (result.isSuccess) {
                 library = updated
+                onLibraryChanged(updated)
                 after()
             } else message = "Enregistrement impossible. La bibliothèque précédente est conservée."
             busy = false
@@ -109,6 +121,7 @@ internal fun PersonalFunctionLibrary(onClose: () -> Unit, testStore: PersonalFun
                 } }
                 result.onSuccess {
                     library = it.library
+                    onLibraryChanged(it.library)
                     message = "Import terminé · ${it.imported} importée(s), ${it.ignored} ignorée(s), ${it.rejected} rejetée(s)."
                 }.onFailure { message = "Import impossible : fichier invalide ou erreur de stockage. Bibliothèque conservée." }
                 busy = false
@@ -163,7 +176,7 @@ internal fun PersonalFunctionLibrary(onClose: () -> Unit, testStore: PersonalFun
                                 Row(Modifier.fillMaxWidth().background(colors.surfaceVariant, RoundedCornerShape(12.dp))
                                     .heightIn(min = 70.dp).padding(start = 12.dp),
                                     verticalAlignment = Alignment.CenterVertically) {
-                                    Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                                    Column(Modifier.weight(1f).clickable { onInsert(f) }.padding(vertical = 8.dp)) {
                                         Text(f.signature, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                                         if (f.description.isNotEmpty()) Text(f.description, fontSize = 12.sp,
                                             color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -199,7 +212,7 @@ internal fun PersonalFunctionLibrary(onClose: () -> Unit, testStore: PersonalFun
             PreviewFunction(current.function) { page = Page.Library }
         }
         is Page.Editor -> FullPage(onBack = { if (!busy) page = Page.Library }) {
-            FunctionEditor(current, busy, onCancel = { page = Page.Library },
+            FunctionEditor(current, busy, effectiveContext, onCancel = { page = Page.Library },
                 onDuplicate = { draft ->
                     var name = "${draft.name}_copie"
                     var index = 2
@@ -208,14 +221,42 @@ internal fun PersonalFunctionLibrary(onClose: () -> Unit, testStore: PersonalFun
                 },
                 onSave = { draft ->
                     val update = runCatching { library.save(draft) }
-                    update.onSuccess { persist(it) { page = Page.Library } }
+                    update.onSuccess {
+                        if (current.original != null && current.original.name != draft.name) renaming = draft
+                        else persist(it) { page = Page.Library }
+                    }
                         .onFailure { message = it.message ?: "Identité invalide." }
                 })
         }
     }
+    renaming?.let { f ->
+        val analysis = remember(f.id, dependencies) { dependencies.analyze(f.id) }
+        fun applyRename(updateReferences: Boolean) {
+            val result = runCatching { dependencies.rename(f, updateReferences) }
+            result.onSuccess { updated ->
+                renaming = null
+                persist(updated) { page = Page.Library }
+            }.onFailure { message = it.message ?: "Renommage impossible." }
+        }
+        AlertDialog(onDismissRequest = { renaming = null }, title = { Text("Renommer en ${f.name} ?") },
+            text = { DependencyDetails(analysis, "Références à mettre à jour") },
+            confirmButton = {
+                Column(horizontalAlignment = Alignment.End) {
+                    TextButton(onClick = { applyRename(true) }) { Text("Mettre à jour les références") }
+                    TextButton(onClick = { applyRename(false) }) { Text("Renommer uniquement") }
+                }
+            },
+            dismissButton = { TextButton(onClick = { renaming = null }) { Text("Annuler") } })
+    }
     deleting?.let { f ->
+        val analysis = remember(f.id, dependencies) { dependencies.analyze(f.id) }
         AlertDialog(onDismissRequest = { deleting = null }, title = { Text("Supprimer ${f.name} ?") },
-            text = { Text("Cette fonction sera supprimée de la bibliothèque.") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text("Les fonctions dépendantes risquent de devenir invalides.")
+                    DependencyDetails(analysis, "Dépendantes directes")
+                }
+            },
             dismissButton = { OutlinedButton(onClick = { deleting = null }) { Text("Annuler") } },
             confirmButton = { TextButton(onClick = {
                 deleting = null
@@ -225,6 +266,19 @@ internal fun PersonalFunctionLibrary(onClose: () -> Unit, testStore: PersonalFun
     message?.let {
         AlertDialog(onDismissRequest = { message = null }, text = { Text(it) },
             confirmButton = { TextButton(onClick = { message = null }) { Text("Fermer") } })
+    }
+}
+
+@Composable
+private fun DependencyDetails(analysis: DependencyAnalysis, title: String) {
+    Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(title, fontWeight = FontWeight.Bold)
+        Text(analysis.dependents.joinToString(", ") { it.name }.ifEmpty { "Aucune référence identifiée." })
+        if (analysis.uncertain.isNotEmpty()) {
+            Text("Analyse incertaine · ${analysis.uncertain.joinToString(", ") { it.name }}",
+                color = MaterialTheme.colorScheme.error)
+        }
     }
 }
 
@@ -251,7 +305,9 @@ private fun FullPage(onBack: () -> Unit, content: @Composable () -> Unit) {
 @Composable
 private fun PageHeader(title: String, onBack: () -> Unit) {
     Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Retour") }
+        IconButton(onClick = onBack, modifier = Modifier.testTag("personal-back-$title")) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, "Retour")
+        }
         Text(title, Modifier.weight(1f), fontSize = 22.sp, fontWeight = FontWeight.Bold)
     }
 }
@@ -282,6 +338,7 @@ private enum class ToolCategory(val label: String) {
 private fun FunctionEditor(
     page: Page.Editor,
     busy: Boolean,
+    evaluationContext: PersonalFunctionEvaluationContext,
     onCancel: () -> Unit,
     onDuplicate: (PersonalFunction) -> Unit,
     onSave: (PersonalFunction) -> Unit
@@ -293,6 +350,7 @@ private fun FunctionEditor(
     var definition by remember(initial.id) { mutableStateOf(TextFieldValue(initial.definition, TextRange(initial.definition.length))) }
     var category by remember(initial.id) { mutableStateOf(ToolCategory.PARAMETERS) }
     var help by remember { mutableStateOf(false) }
+    var testing by remember(initial.id) { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     fun draft(): PersonalFunction = initial.copy(
         name = name.trim(),
@@ -300,16 +358,17 @@ private fun FunctionEditor(
         description = description,
         definition = definition.text
     )
-    fun insert(token: String) {
+    fun insert(token: String, caret: Int = token.length) {
         val selection = definition.selection
         val start = selection.min
         val end = selection.max
         val text = definition.text.replaceRange(start, end, token)
-        definition = TextFieldValue(text, TextRange(start + token.length))
+        definition = TextFieldValue(text, TextRange(start + caret))
     }
     val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     val toolbar: @Composable () -> Unit = {
-        FunctionToolbar(category, { category = it }, draft().parameters, ::insert, imeVisible)
+        FunctionToolbar(category, { category = it }, draft().parameters, evaluationContext,
+            { insert(it) }, { f -> val (token, caret) = personalCallInsertion(f); insert(token, caret) }, imeVisible)
     }
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -345,22 +404,26 @@ private fun FunctionEditor(
             }
             OutlinedButton(onClick = onCancel, enabled = !busy, modifier = Modifier.weight(1f),
                 contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Annuler", fontSize = 12.sp) }
-            OutlinedButton(onClick = {}, enabled = false, modifier = Modifier.weight(1f),
+            OutlinedButton(onClick = { focus.clearFocus(); testing = true }, enabled = !busy, modifier = Modifier.weight(1f),
                 contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Tester", fontSize = 12.sp) }
             Button(onClick = { focus.clearFocus(); onSave(draft()) }, enabled = !busy, modifier = Modifier.weight(1.35f),
                 contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Enregistrer", fontSize = 12.sp) }
         }
     }
     if (help) AlertDialog(onDismissRequest = { help = false }, title = { Text("Éditeur de fonction") },
-        text = { Text("Séparez les paramètres par des virgules. La définition est conservée telle quelle. Le test sera disponible dans FUNC02.") },
+        text = { Text("Séparez les paramètres par des virgules. La définition est conservée telle quelle. Tester permet de vérifier le brouillon sans l’enregistrer.") },
         confirmButton = { TextButton(onClick = { help = false }) { Text("Fermer") } })
+    if (testing) FullPage(onBack = { testing = false }) {
+        TestFunction(draft(), evaluationContext) { testing = false }
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FunctionToolbar(
     category: ToolCategory, onCategory: (ToolCategory) -> Unit, parameters: List<String>,
-    onInsert: (String) -> Unit, compact: Boolean
+    context: PersonalFunctionEvaluationContext, onInsert: (String) -> Unit,
+    onFunction: (PersonalFunction) -> Unit, compact: Boolean
 ) {
     Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp))
         .padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -378,7 +441,20 @@ private fun FunctionToolbar(
             ToolCategory.MATHS -> listOf("+", "−", "*", "/", "^", "(", ")", "π", "sqrt(", "ln(", "sin(", "cos(")
             else -> emptyList()
         }
-        if (tokens.isEmpty()) {
+        if (category == ToolCategory.REFERENCES) {
+            val functions = (context.functions as? FunctionLibrary)?.search("").orEmpty()
+            val memories = context.memories.keys.sorted()
+            if (functions.isEmpty() && memories.isEmpty()) Text("Aucune fonction ou mémoire disponible.", fontSize = 12.sp)
+            else Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                functions.forEach { f ->
+                    OutlinedButton(onClick = { onFunction(f) }) { Text(f.signature, fontSize = 13.sp) }
+                }
+                memories.forEach { letter ->
+                    OutlinedButton(onClick = { onInsert(letter.toString()) }) { Text(letter.toString(), fontSize = 13.sp) }
+                }
+            }
+        } else if (tokens.isEmpty()) {
             Text("Disponible dans un prochain lot.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
         } else Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             tokens.forEach { token ->
@@ -393,6 +469,58 @@ private fun FunctionToolbar(
 private fun EditorField(value: String, onChange: (String) -> Unit, label: String, placeholder: String = "") {
     FieldFrame(label) {
         PlainField(value, onChange, Modifier.fillMaxWidth().testTag("personal-field-$label"), placeholder)
+    }
+}
+
+@Composable
+private fun TestFunction(function: PersonalFunction, context: PersonalFunctionEvaluationContext, onBack: () -> Unit) {
+    var arguments by remember(function.id, function.parameters) {
+        mutableStateOf(List(function.parameters.size) { "" })
+    }
+    var result by remember { mutableStateOf<Result<Double>?>(null) }
+    val scope = rememberCoroutineScope()
+    var calculating by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        PageHeader("Tester la fonction", onBack)
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(function.name.ifBlank { "Fonction" }, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Text(function.signature, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.primary)
+            function.parameters.forEachIndexed { index, parameter ->
+                FieldFrame(parameter) {
+                    PlainField(arguments[index], { value ->
+                        arguments = arguments.toMutableList().also { it[index] = value }
+                        result = null
+                    }, Modifier.fillMaxWidth().testTag("personal-test-argument-$index"), "Expression")
+                }
+            }
+            Button(onClick = {
+                calculating = true
+                val inputs = arguments
+                scope.launch {
+                    result = withContext(Dispatchers.Default) {
+                        runCatching {
+                            val engine = CalculatorEngine()
+                            val values = inputs.map { engine.evaluatePersonal(it, context).scalar }
+                            ScientificPersonalFunctionEvaluator().evaluate(function, values, context).getOrThrow()
+                        }
+                    }
+                    calculating = false
+                }
+            }, enabled = !calculating, modifier = Modifier.fillMaxWidth().testTag("personal-test-calculate")) {
+                Text("Calculer")
+            }
+            result?.let { outcome ->
+                val colors = MaterialTheme.colorScheme
+                Column(Modifier.fillMaxWidth().background(
+                    if (outcome.isSuccess) colors.primaryContainer else colors.errorContainer, RoundedCornerShape(12.dp))
+                    .padding(16.dp)) {
+                    Text(if (outcome.isSuccess) "Résultat" else "Erreur", fontWeight = FontWeight.Bold)
+                    Text(outcome.fold({ formatResult(it) }, { it.message ?: "Erreur de calcul" }),
+                        Modifier.testTag("personal-test-result"), fontFamily = FontFamily.Monospace)
+                }
+            }
+        }
     }
 }
 

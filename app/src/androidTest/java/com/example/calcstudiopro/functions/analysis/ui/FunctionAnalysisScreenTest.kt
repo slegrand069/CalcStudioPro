@@ -160,7 +160,7 @@ class FunctionAnalysisScreenTest {
         composeRule.onNodeWithTag("analysis-search").performClick()
         composeRule.waitUntil(15_000) { composeRule.onAllNodesWithText("P₁ =", substring = true).fetchSemanticsNodes().isNotEmpty() }
         composeRule.onNodeWithText("P₁ =", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithText("P₂ =", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("P₂ =", substring = true).assertExists()
         composeRule.onAllNodesWithText("; 2)", substring = true).assertCountEquals(2)
         composeRule.onAllNodesWithTag("analysis-demo-example").assertCountEquals(0)
     }

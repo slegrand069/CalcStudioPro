@@ -60,10 +60,10 @@ class CalculatorErgonomicsTest {
         rule.runOnIdle { request = CalculatorInputRequest(1, longExpression) }
         rule.onNodeWithTag("calculator-expression").assertTextEquals(longExpression)
         assertEquals(initial, viewport.fetchSemanticsNode().boundsInRoot.top, 0.1f)
-        tap("calculator-key-=")
+        tap("key-=")
         rule.onNodeWithTag("calculator-error").assertTextEquals("Syntaxe incorrecte")
         assertEquals(initial, viewport.fetchSemanticsNode().boundsInRoot.top, 0.1f)
-        tap("calculator-key-AC")
+        tap("key-AC")
         rule.onNodeWithTag("calculator-expression").assertTextEquals("0")
         assertEquals(initial, viewport.fetchSemanticsNode().boundsInRoot.top, 0.1f)
     }
@@ -87,7 +87,7 @@ class CalculatorErgonomicsTest {
         rule.onNodeWithTag("calculator-base-toggle").performClick().assertTextEquals("B10")
         rule.onNodeWithTag("calculator-expression").assertTextEquals("30!")
         rule.onNodeWithTag("calculator-base-toggle").performClick().assertTextEquals("B2")
-        tap("calculator-key-1")
+        tap("key-1")
         rule.onNodeWithTag("calculator-expression").assertTextEquals("1")
         rule.onNodeWithTag("calculator-base-toggle").performClick().assertTextEquals("B8")
         repeat(2) { rule.onNodeWithTag("calculator-base-toggle").performClick() }
@@ -95,7 +95,7 @@ class CalculatorErgonomicsTest {
         rule.onNodeWithTag("calculator-base-toggle").performClick().assertTextEquals("B2")
         rule.onNodeWithTag("calculator-result").assertTextEquals("0")
         rule.onNodeWithTag("calculator-representation-partial").assertTextEquals("Partie entière affichée")
-        tap("calculator-key-+")
+        tap("key-+")
         rule.onNodeWithTag("calculator-error").assertTextEquals("Revenez en B10 pour poursuivre le calcul")
         repeat(3) { rule.onNodeWithTag("calculator-base-toggle").performClick() }
         rule.onNodeWithTag("calculator-expression").assertTextEquals("1÷2")

@@ -1,0 +1,1003 @@
+<?xml version="1.0" encoding="utf-8"?>
+<testsuites tests="563" failures="0" errors="0" skipped="0">
+  <testsuite name="com.example.calcstudiopro.arithmetic.ArithmeticEnginesTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:33.031Z" time="0.033">
+    <properties />
+    <testcase name="divisibilityExact" classname="com.example.calcstudiopro.arithmetic.ArithmeticEnginesTest" time="0.004" />
+    <testcase name="combinatoricsExact" classname="com.example.calcstudiopro.arithmetic.ArithmeticEnginesTest" time="0.002" />
+    <testcase name="modularAndSequencesExact" classname="com.example.calcstudiopro.arithmetic.ArithmeticEnginesTest" time="0.003" />
+    <testcase name="primesFactorSieveAndTree" classname="com.example.calcstudiopro.arithmetic.ArithmeticEnginesTest" time="0.022" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.arithmetic.FactorTreeLayoutTest" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:33.068Z" time="0.021">
+    <properties />
+    <testcase name="documentedFactorizationsKeepHierarchicalGeometry" classname="com.example.calcstudiopro.arithmetic.FactorTreeLayoutTest" time="0.021" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.CalculatorBaseTransitionTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:32.510Z" time="0.29">
+    <properties />
+    <testcase name="fractionsAreOnlyPartiallyRepresented" classname="com.example.calcstudiopro.CalculatorBaseTransitionTest" time="0.229" />
+    <testcase name="expressionAndValueRemainSeparate" classname="com.example.calcstudiopro.CalculatorBaseTransitionTest" time="0.004" />
+    <testcase name="factorialsSurviveRepeatedCycles" classname="com.example.calcstudiopro.CalculatorBaseTransitionTest" time="0.019" />
+    <testcase name="shiftPermutesExistingLabelSizes" classname="com.example.calcstudiopro.CalculatorBaseTransitionTest" time="0.003" />
+    <testcase name="genuineCalculationErrorsRemainErrors" classname="com.example.calcstudiopro.CalculatorBaseTransitionTest" time="0.008" />
+    <testcase name="limitsAndSignedValues" classname="com.example.calcstudiopro.CalculatorBaseTransitionTest" time="0.008" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.CalculatorKeyPresentationTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:32.808Z" time="0.015">
+    <properties />
+    <testcase name="digitsFollowTheSelectedBaseWithAndWithoutShift" classname="com.example.calcstudiopro.CalculatorKeyPresentationTest" time="0.009" />
+    <testcase name="restrictedKeysFollowTheSelectedAction" classname="com.example.calcstudiopro.CalculatorKeyPresentationTest" time="0.006" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.CalculatorMemoriesTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:32.830Z" time="0.094">
+    <properties />
+    <testcase name="ansAndStoredEuclideanComponentsRemainIndependent" classname="com.example.calcstudiopro.CalculatorMemoriesTest" time="0.077" />
+    <testcase name="persistenceRoundTripKeepsRawValuesAndDefaults" classname="com.example.calcstudiopro.CalculatorMemoriesTest" time="0.002" />
+    <testcase name="permanentAndAllOptionalMemories" classname="com.example.calcstudiopro.CalculatorMemoriesTest" time="0.005" />
+    <testcase name="resetAndDeletionPreserveAnsAndPermanentEntries" classname="com.example.calcstudiopro.CalculatorMemoriesTest" time="0.001" />
+    <testcase name="insertionsUseInternalValuesAndRejectLossyConversions" classname="com.example.calcstudiopro.CalculatorMemoriesTest" time="0.006" />
+    <testcase name="legacyIndentedXmlStringIsReadAndCanonicalized" classname="com.example.calcstudiopro.CalculatorMemoriesTest" time="0.002" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.converter.ConversionEngineTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:33.095Z" time="0.021">
+    <properties />
+    <testcase name="metricAndImperialConversions" classname="com.example.calcstudiopro.converter.ConversionEngineTest" time="0.008" />
+    <testcase name="requestedLengthVolumeSpeedAndPowerUnitsUseReferenceFactorsBothWays" classname="com.example.calcstudiopro.converter.ConversionEngineTest" time="0.001" />
+    <testcase name="conversionEducationUsesTheSelectedUnitFactorsAndAffineTemperatureFormulas" classname="com.example.calcstudiopro.converter.ConversionEngineTest" time="0.004" />
+    <testcase name="speedPressurePowerAndEnergyConversions" classname="com.example.calcstudiopro.converter.ConversionEngineTest" time="0.0" />
+    <testcase name="newCategoriesSupportRoundTripsAndRejectOverflow" classname="com.example.calcstudiopro.converter.ConversionEngineTest" time="0.003" />
+    <testcase name="temperatureConversionsAndPhysicalLimit" classname="com.example.calcstudiopro.converter.ConversionEngineTest" time="0.001" />
+    <testcase name="validationRejectsIncompatibleAndNonFiniteValues" classname="com.example.calcstudiopro.converter.ConversionEngineTest" time="0.003" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.converter.ConverterStateTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:33.121Z" time="0.036">
+    <properties />
+    <testcase name="inversionExchangesValuesWithoutReconversion" classname="com.example.calcstudiopro.converter.ConverterStateTest" time="0.026" />
+    <testcase name="unitChangeKeepsActiveInputAndCategoryClears" classname="com.example.calcstudiopro.converter.ConverterStateTest" time="0.003" />
+    <testcase name="formattingIsFrenchAndUsesTenSignificantDigits" classname="com.example.calcstudiopro.converter.ConverterStateTest" time="0.002" />
+    <testcase name="bidirectionalEditingAndIntermediateInput" classname="com.example.calcstudiopro.converter.ConverterStateTest" time="0.002" />
+    <testcase name="compactDisplayFormatIsLimitedToSixDecimalsWithoutChangingCanonicalFormat" classname="com.example.calcstudiopro.converter.ConverterStateTest" time="0.001" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.domain.CalculatorEngineTest" tests="25" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:33.172Z" time="0.025">
+    <properties />
+    <testcase name="implicitMultiplicationBeforeOrdinaryParenthesesIsNotAdded" classname="com.example.calcstudiopro.domain.CalculatorEngineTest" time="0.001" />
+    <testcase name="cosineUsesDegreesInDegreeMode" classname="com.example.calcstudiopro.domain.CalculatorEngineTest" time="0.003" />
+    <testcase name="implicitMultiplicationIsAcceptedBeforeFunctionCalls" classname="com.example.calcstudiopro.domain.CalculatorEngineTest" time="0.001" />
+    <testcase name="powerFunctionRequiresExactlyTwoArguments" classname="com.example.calcstudiopro.domain.CalculatorEngineTest" time="0.001" />
+    <testcase name="tangentUsesDegreesInDegreeMode" classname="com.example.calcstudiopro.domain.CalculatorEngineTest" time="0.001" />
+    <testcase name="powerFunctionHandlesNegativeBaseInItsDomain" classname="com.example.calcstudiopro.domain.CalculatorEngineTest" time="0.0" />
+    <testcase name="squareRootHandlesPositiveValuesAndZero" classname="com.example.calcstudiopro.domain.CalculatorEngineTest" time="0.001" />
+    <testcase name="eConstantEvaluates" classname="com.example.calcstudiopro.domain.CalculatorEngineTest" time="0.001" />
+    <testcase name="inverseSineReturnsDegreesOrRadians" classname="com.example.calcstudiopro.domain.CalculatorEngineTest" time="0.001" />
+    <testcase name="sineUsesRadiansInRadianMode" classname="com.example.calcstudiopro.domain.CalculatorEngineTest" time="0.0" />
+    <testcase name="squareRootRejectsNegativeValues" classname="com.example.calcstudiopro.domain.CalculatorEngineTest" time="0.0" />
+    <testcase name="powerFunctionSeparatesArgumentsFromDecimalPoints" classname="com.example.calcstudiopro.domain.CalculatorEngineTest" time="0.001" />
+    <testcase name="sineUsesRadiansWhenRadianModeReceivesNinety" classname="com.example.calcstudiopro.domain.CalculatorEngineTest" time="0.001" />
+    <testcase name="sineUsesDegreesInDegreeMode" classname="com.example.calcstudiopro.domain.CalculatorEngineTest" time="0.0" />
+    <testcase name="inverseCosineReturnsDegreesOrRadians" classname="com.example.calcstudiopro.domain.CalculatorEngineTest" time="0.001" />
+    <testcase name="powerFunctionHandlesIntegerDecimalAndNegativeExponents" classname="com.example.calcstudiopro.domain.CalculatorEngineTest" time="0.002" />
+    <testcase name="powerFunctionRejectsZeroRaisedToNegativePower" classname="com.example.calcstudiopro.domain.CalculatorEngineTest" time="0.0" />
+    <testcase name="powerFunctionSupportsNestedFunctionArguments" classname="com.example.calcstudiopro.domain.CalculatorEngineTest" time="0.002" />
+    <testcase name="defaultModeRemainsDegrees" classname="com.example.calcstudiopro.domain.CalculatorEngineTest" time="0.001" />
+    <testcase name="cosineUsesRadiansInRadianMode" classname="com.example.calcstudiopro.domain.CalculatorEngineTest" time="0.0" />
+    <testcase name="inverseTangentReturnsDegreesOrRadians" classname="com.example.calcstudiopro.domain.CalculatorEngineTest" time="0.001" />
+    <testcase name="exponentialFunctionEvaluates" classname="com.example.calcstudiopro.domain.CalculatorEngineTest" time="0.001" />
+    <testcase name="powerOfTenFunctionEvaluates" classname="com.example.calcstudiopro.domain.CalculatorEngineTest" time="0.0" />
+    <testcase name="powerFunctionRejectsFractionalPowerOfNegativeBase" classname="com.example.calcstudiopro.domain.CalculatorEngineTest" time="0.001" />
+    <testcase name="tangentUsesRadiansInRadianMode" classname="com.example.calcstudiopro.domain.CalculatorEngineTest" time="0.001" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.domain.ContinuedFractionApproximatorTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:33.204Z" time="0.028">
+    <properties />
+    <testcase name="acceptsZeroAsTheBestApproximationVeryNearZero" classname="com.example.calcstudiopro.domain.ContinuedFractionApproximatorTest" time="0.007" />
+    <testcase name="handlesZeroIntegersAndSimpleFractionsCanonically" classname="com.example.calcstudiopro.domain.ContinuedFractionApproximatorTest" time="0.01" />
+    <testcase name="everySuccessIsReducedWithinTheDenominatorAndIterationLimits" classname="com.example.calcstudiopro.domain.ContinuedFractionApproximatorTest" time="0.001" />
+    <testcase name="rejectsInputsAndSearchesThatCannotSatisfyTheConfiguredLimits" classname="com.example.calcstudiopro.domain.ContinuedFractionApproximatorTest" time="0.005" />
+    <testcase name="convergentsApproximateIrrationalInputsWithinTheConfiguredError" classname="com.example.calcstudiopro.domain.ContinuedFractionApproximatorTest" time="0.003" />
+    <testcase name="supportsVeryLargeValuesWithoutLongConversion" classname="com.example.calcstudiopro.domain.ContinuedFractionApproximatorTest" time="0.002" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.domain.CspEvo01Test" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:33.238Z" time="0.027">
+    <properties />
+    <testcase name="factorialAndPerMille" classname="com.example.calcstudiopro.domain.CspEvo01Test" time="0.003" />
+    <testcase name="expressionAndBaseRepresentation" classname="com.example.calcstudiopro.domain.CspEvo01Test" time="0.007" />
+    <testcase name="continuationMemoryAndExplicitSelection" classname="com.example.calcstudiopro.domain.CspEvo01Test" time="0.001" />
+    <testcase name="boundariesAndInvalidOperands" classname="com.example.calcstudiopro.domain.CspEvo01Test" time="0.005" />
+    <testcase name="referenceDivisionsAndInvariant" classname="com.example.calcstudiopro.domain.CspEvo01Test" time="0.0" />
+    <testcase name="programmerBasesUseTheSameResolution" classname="com.example.calcstudiopro.domain.CspEvo01Test" time="0.002" />
+    <testcase name="revisedArbitrationA2" classname="com.example.calcstudiopro.domain.CspEvo01Test" time="0.008" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.domain.functions.analysis.F47QualificationReferenceTest" tests="11" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:33.464Z" time="0.99">
+    <properties />
+    <testcase name="t01CubicMatchesClosedFormValuesRootsAndClassifications" classname="com.example.calcstudiopro.domain.functions.analysis.F47QualificationReferenceTest" time="0.199" />
+    <testcase name="t06LogarithmDomainRootAndDerivativesMatchAnalysis" classname="com.example.calcstudiopro.domain.functions.analysis.F47QualificationReferenceTest" time="0.187" />
+    <testcase name="t07SquareRootBoundaryAndInteriorDerivativesAreDistinct" classname="com.example.calcstudiopro.domain.functions.analysis.F47QualificationReferenceTest" time="0.081" />
+    <testcase name="t10SquareRootTwoUsesIndependentAbscissaResidualAndCurvatureChecks" classname="com.example.calcstudiopro.domain.functions.analysis.F47QualificationReferenceTest" time="0.031" />
+    <testcase name="t04StationaryInflexionIsNotAnExtremum" classname="com.example.calcstudiopro.domain.functions.analysis.F47QualificationReferenceTest" time="0.034" />
+    <testcase name="t03FlatMinimumDoesNotBecomeAnInflection" classname="com.example.calcstudiopro.domain.functions.analysis.F47QualificationReferenceTest" time="0.058" />
+    <testcase name="t05PoleHasNoArtificialRootAndGraphBranchesRemainDisjoint" classname="com.example.calcstudiopro.domain.functions.analysis.F47QualificationReferenceTest" time="0.122" />
+    <testcase name="t08OscillatoryRootsIncludeBothEndpointsAndExposeCompletenessStatus" classname="com.example.calcstudiopro.domain.functions.analysis.F47QualificationReferenceTest" time="0.086" />
+    <testcase name="t09AbsoluteValueRetainsNondifferentiabilityAtCorner" classname="com.example.calcstudiopro.domain.functions.analysis.F47QualificationReferenceTest" time="0.105" />
+    <testcase name="graphUsesProductionAndQuarterBudgetsAndRecordsActualParameters" classname="com.example.calcstudiopro.domain.functions.analysis.F47QualificationReferenceTest" time="0.038" />
+    <testcase name="t02DoubleRootChecksAbscissaResidualAndNoSignChangeSeparately" classname="com.example.calcstudiopro.domain.functions.analysis.F47QualificationReferenceTest" time="0.046" />
+    <system-out><![CDATA[F47_T08 level=RAPIDE validated=1 uncertain=39 unresolved=40 partial=true stop=BUDGET_EXHAUSTED budget=4095/4096 endpoints=[RootSolution(x=-3.141592653589793, residual=2.4492935982947065E-15, validation=UNCERTAIN, method=ENDPOINT, bracket=SearchInterval(minimum=-3.141592653589793, maximum=-3.1231668902256304)), RootSolution(x=3.141592653589793, residual=-2.4492935982947065E-15, validation=UNCERTAIN, method=ENDPOINT, bracket=SearchInterval(minimum=3.1231668902256304, maximum=3.141592653589793))]
+F47_T08 level=STANDARD validated=39 uncertain=2 unresolved=2 partial=true stop=COMPLETED_NUMERICALLY budget=6825/16384 endpoints=[RootSolution(x=-3.141592653589793, residual=2.4492935982947065E-15, validation=UNCERTAIN, method=ENDPOINT, bracket=SearchInterval(minimum=-3.141592653589793, maximum=-3.135456730438251)), RootSolution(x=3.141592653589793, residual=-2.4492935982947065E-15, validation=UNCERTAIN, method=ENDPOINT, bracket=SearchInterval(minimum=3.135456730438251, maximum=3.141592653589793))]
+F47_T08 level=APPROFONDI validated=39 uncertain=2 unresolved=2 partial=true stop=COMPLETED_NUMERICALLY budget=6825/65536 endpoints=[RootSolution(x=-3.141592653589793, residual=2.4492935982947065E-15, validation=UNCERTAIN, method=ENDPOINT, bracket=SearchInterval(minimum=-3.141592653589793, maximum=-3.135456730438251)), RootSolution(x=3.141592653589793, residual=-2.4492935982947065E-15, validation=UNCERTAIN, method=ENDPOINT, bracket=SearchInterval(minimum=3.135456730438251, maximum=3.141592653589793))]
+F47_GRAPH size=1080x720 budget=FunctionGraphBudget(minimumInitialIntervals=16, maximumInitialIntervals=512, pixelsPerInitialInterval=2, maximumEvaluationsPerFunction=4096, maximumTotalEvaluations=24576, maximumSubdivisionDepth=12, maximumPointsPerFunction=4097, maximumSegmentsPerFunction=256, chordTolerancePixels=0.75) actualEvaluations=1825 status=Success segments=1 represented=1.0
+F47_GRAPH size=360x240 budget=FunctionGraphBudget(minimumInitialIntervals=16, maximumInitialIntervals=512, pixelsPerInitialInterval=2, maximumEvaluationsPerFunction=1024, maximumTotalEvaluations=6144, maximumSubdivisionDepth=12, maximumPointsPerFunction=1025, maximumSegmentsPerFunction=256, chordTolerancePixels=0.75) actualEvaluations=1024 status=Partial(limit=FUNCTION_EVALUATIONS) segments=17 represented=0.6986111111111105
+]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.domain.functions.analysis.FunctionNumericalStudyEngineTest" tests="14" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:34.463Z" time="2.243">
+    <properties />
+    <testcase name="handlesNondifferentiableAndHigherOrderInflectionCandidatesWithoutOverclaiming" classname="com.example.calcstudiopro.domain.functions.analysis.FunctionNumericalStudyEngineTest" time="0.205" />
+    <testcase name="detectsSampledVariationAndCurvatureWithoutCallingItProof" classname="com.example.calcstudiopro.domain.functions.analysis.FunctionNumericalStudyEngineTest" time="0.025" />
+    <testcase name="includesCriticalAndEndpointEvaluationsInBestObservedValues" classname="com.example.calcstudiopro.domain.functions.analysis.FunctionNumericalStudyEngineTest" time="0.117" />
+    <testcase name="handlesOscillatoryAndDisconnectedDomainStudiesAsPartialEvidence" classname="com.example.calcstudiopro.domain.functions.analysis.FunctionNumericalStudyEngineTest" time="0.04" />
+    <testcase name="classifiesCanonicalStationaryPointsConservatively" classname="com.example.calcstudiopro.domain.functions.analysis.FunctionNumericalStudyEngineTest" time="0.115" />
+    <testcase name="reportsBestObservedInsteadOfClaimingUnprovenGlobalExtrema" classname="com.example.calcstudiopro.domain.functions.analysis.FunctionNumericalStudyEngineTest" time="0.044" />
+    <testcase name="requiresObservedCurvatureChangeForInflection" classname="com.example.calcstudiopro.domain.functions.analysis.FunctionNumericalStudyEngineTest" time="0.064" />
+    <testcase name="respectsDegreeModeForPeriodicCurvature" classname="com.example.calcstudiopro.domain.functions.analysis.FunctionNumericalStudyEngineTest" time="0.049" />
+    <testcase name="includesIntervalEndpointsAndPreservesDomainStatuses" classname="com.example.calcstudiopro.domain.functions.analysis.FunctionNumericalStudyEngineTest" time="0.168" />
+    <testcase name="preservesTypedDerivativeStatusesAndConsolidatesDerivativePlateaus" classname="com.example.calcstudiopro.domain.functions.analysis.FunctionNumericalStudyEngineTest" time="0.369" />
+    <testcase name="identifiesIncludedAndExcludedDomainBoundariesWithoutPublishingExcludedValues" classname="com.example.calcstudiopro.domain.functions.analysis.FunctionNumericalStudyEngineTest" time="0.666" />
+    <testcase name="respectsParameterSnapshotsAndAngularContext" classname="com.example.calcstudiopro.domain.functions.analysis.FunctionNumericalStudyEngineTest" time="0.071" />
+    <testcase name="usesOneSharedBoundedWorkBudgetAndSupportsCooperativeCancellation" classname="com.example.calcstudiopro.domain.functions.analysis.FunctionNumericalStudyEngineTest" time="0.013" />
+    <testcase name="identifiesDomainBoundaryCandidatesWithoutBridgingTheDomain" classname="com.example.calcstudiopro.domain.functions.analysis.FunctionNumericalStudyEngineTest" time="0.288" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.domain.functions.analysis.RootSearchEndpointQualificationTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:36.711Z" time="0.211">
+    <properties />
+    <testcase name="nearZeroBoundaryWhoseRootIsOutsideIsOnlyUncertain" classname="com.example.calcstudiopro.domain.functions.analysis.RootSearchEndpointQualificationTest" time="0.016" />
+    <testcase name="exactBoundaryRootsRemainValidatedAndUniqueAtEveryBudget" classname="com.example.calcstudiopro.domain.functions.analysis.RootSearchEndpointQualificationTest" time="0.067" />
+    <testcase name="exactAndReducedIntervalsAndUndefinedEndpointsKeepTheirStatuses" classname="com.example.calcstudiopro.domain.functions.analysis.RootSearchEndpointQualificationTest" time="0.018" />
+    <testcase name="tinyPositiveFunctionsDoNotBecomeValidatedOrUncertainRoots" classname="com.example.calcstudiopro.domain.functions.analysis.RootSearchEndpointQualificationTest" time="0.037" />
+    <testcase name="trigonometricBoundaryResidualsAreUncertainNotPromotedToRoots" classname="com.example.calcstudiopro.domain.functions.analysis.RootSearchEndpointQualificationTest" time="0.072" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.domain.functions.analysis.RootSearchEngineTest" tests="21" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:36.928Z" time="1.509">
+    <properties />
+    <testcase name="validatesSimpleRootsAndClosedIntervalEndpoints" classname="com.example.calcstudiopro.domain.functions.analysis.RootSearchEngineTest" time="0.011" />
+    <testcase name="discontinuityCrossingIsNotReportedAsRoot" classname="com.example.calcstudiopro.domain.functions.analysis.RootSearchEngineTest" time="0.011" />
+    <testcase name="exactTangentialRootsAreRetainedAndConsolidated" classname="com.example.calcstudiopro.domain.functions.analysis.RootSearchEngineTest" time="0.036" />
+    <testcase name="sineRootsAtZeroAreNotDuplicatedAndEndpointsRemainIncluded" classname="com.example.calcstudiopro.domain.functions.analysis.RootSearchEngineTest" time="0.022" />
+    <testcase name="workAccountingIncludesCompositeEvaluatorsAndNeverExceedsBudget" classname="com.example.calcstudiopro.domain.functions.analysis.RootSearchEngineTest" time="0.034" />
+    <testcase name="recordsExplorationAndRefinementCostWithoutPerformanceThresholds" classname="com.example.calcstudiopro.domain.functions.analysis.RootSearchEngineTest" time="0.244" />
+    <testcase name="handlesDegenerateAndInvalidIntervals" classname="com.example.calcstudiopro.domain.functions.analysis.RootSearchEngineTest" time="0.032" />
+    <testcase name="provesOnlyStructurallyIndependentZeroConstant" classname="com.example.calcstudiopro.domain.functions.analysis.RootSearchEngineTest" time="0.006" />
+    <testcase name="tangentialValidationNeverPromotesSmallPositiveMinimaToRoots" classname="com.example.calcstudiopro.domain.functions.analysis.RootSearchEngineTest" time="0.139" />
+    <testcase name="detectsTangentialRootButDoesNotAcceptSmallPositiveFunctionAsRoot" classname="com.example.calcstudiopro.domain.functions.analysis.RootSearchEngineTest" time="0.057" />
+    <testcase name="advancedSineSearchesMatchAnalyticRootFamiliesWithoutDuplicates" classname="com.example.calcstudiopro.domain.functions.analysis.RootSearchEngineTest" time="0.266" />
+    <testcase name="budgetIsStrictAndCancellationIsCooperative" classname="com.example.calcstudiopro.domain.functions.analysis.RootSearchEngineTest" time="0.023" />
+    <testcase name="nonGridTangentRemainsUncertainUnlessNumericallyConfirmed" classname="com.example.calcstudiopro.domain.functions.analysis.RootSearchEngineTest" time="0.08" />
+    <testcase name="respectsDegreeModeInCompiledExpressionAdapter" classname="com.example.calcstudiopro.domain.functions.analysis.RootSearchEngineTest" time="0.03" />
+    <testcase name="comparesOscillatorySearchProfilesAcrossLevelsAndIntervals" classname="com.example.calcstudiopro.domain.functions.analysis.RootSearchEngineTest" time="0.378" />
+    <testcase name="handlesRootlessFunctionsAndNearbyEvenMultiplicityRoots" classname="com.example.calcstudiopro.domain.functions.analysis.RootSearchEngineTest" time="0.03" />
+    <testcase name="reportsPartialDomainAndEnforcesConfiguredSolutionLimit" classname="com.example.calcstudiopro.domain.functions.analysis.RootSearchEngineTest" time="0.034" />
+    <testcase name="adaptersSnapshotParametersAndHandleWideIntervals" classname="com.example.calcstudiopro.domain.functions.analysis.RootSearchEngineTest" time="0.016" />
+    <testcase name="adaptersSupportDifferencesAndFirstAndSecondDerivativeSearches" classname="com.example.calcstudiopro.domain.functions.analysis.RootSearchEngineTest" time="0.019" />
+    <testcase name="nearbyDistinctExactSampleRootsAreNotMerged" classname="com.example.calcstudiopro.domain.functions.analysis.RootSearchEngineTest" time="0.006" />
+    <testcase name="coversPartialDomainsOscillationsAndDiscontinuityCandidates" classname="com.example.calcstudiopro.domain.functions.analysis.RootSearchEngineTest" time="0.032" />
+    <system-out><![CDATA[F4.2_SEARCH level=RAPIDE elapsedNanos=18077700 scalarEvaluations=1365 workUnits=4095/4096 phaseUnits=1026/3069/0/0 explorationSamples=342 candidates=45 solutions=1 uncertain=44 rejected=0 unresolved=44 stop=BUDGET_EXHAUSTED
+F4.2_SEARCH level=STANDARD elapsedNanos=66393600 scalarEvaluations=5461 workUnits=16383/16384 phaseUnits=3075/13308/0/0 explorationSamples=1025 candidates=637 solutions=1 uncertain=636 rejected=0 unresolved=636 stop=BUDGET_EXHAUSTED
+F4.2_SEARCH level=APPROFONDI elapsedNanos=151650300 scalarEvaluations=21845 workUnits=65535/65536 phaseUnits=3075/46881/0/15579 explorationSamples=1025 candidates=637 solutions=522 uncertain=114 rejected=1 unresolved=115 stop=BUDGET_EXHAUSTED
+F4.2_MINIMUM expression=x^2+0.000000000000001 level=RAPIDE solutions=0 uncertain=1 rejected=0 work=1416/4096 phases=1026/0/390/0 stop=COMPLETED_NUMERICALLY uncertainExamples=[RootSolution(x=-3.140184917367536E-16, residual=1.0E-15, validation=UNCERTAIN, method=TANGENTIAL_MINIMUM, bracket=SearchInterval(minimum=-3.14018491736773E-16, maximum=-3.1401849173675257E-16))]
+F4.2_MINIMUM expression=x^2+0.000000000000001 level=STANDARD solutions=0 uncertain=1 rejected=0 work=3465/16384 phases=3075/0/390/0 stop=COMPLETED_NUMERICALLY uncertainExamples=[RootSolution(x=0.0, residual=1.0E-15, validation=UNCERTAIN, method=TANGENTIAL_MINIMUM, bracket=SearchInterval(minimum=-0.001953125, maximum=0.001953125))]
+F4.2_MINIMUM expression=x^2+0.000000000000001 level=APPROFONDI solutions=0 uncertain=1 rejected=0 work=3459/65536 phases=3075/0/384/0 stop=COMPLETED_NUMERICALLY uncertainExamples=[RootSolution(x=0.0, residual=1.0E-15, validation=UNCERTAIN, method=TANGENTIAL_MINIMUM, bracket=SearchInterval(minimum=-0.001953125, maximum=0.001953125))]
+F4.2_MINIMUM expression=10^(-15)*(x^2+1) level=RAPIDE solutions=0 uncertain=0 rejected=0 work=1026/4096 phases=1026/0/0/0 stop=COMPLETED_NUMERICALLY uncertainExamples=[]
+F4.2_MINIMUM expression=10^(-15)*(x^2+1) level=STANDARD solutions=0 uncertain=0 rejected=0 work=3075/16384 phases=3075/0/0/0 stop=COMPLETED_NUMERICALLY uncertainExamples=[]
+F4.2_MINIMUM expression=10^(-15)*(x^2+1) level=APPROFONDI solutions=0 uncertain=0 rejected=0 work=3075/65536 phases=3075/0/0/0 stop=COMPLETED_NUMERICALLY uncertainExamples=[]
+F4.2_MINIMUM expression=(x-2)^2+0.000000000000001 level=RAPIDE solutions=0 uncertain=1 rejected=0 work=1227/4096 phases=1026/0/201/0 stop=COMPLETED_NUMERICALLY uncertainExamples=[RootSolution(x=1.9999999999999998, residual=1.0E-15, validation=UNCERTAIN, method=TANGENTIAL_MINIMUM, bracket=SearchInterval(minimum=1.9999999999999996, maximum=1.9999999999999998))]
+F4.2_MINIMUM expression=(x-2)^2+0.000000000000001 level=STANDARD solutions=0 uncertain=1 rejected=0 work=3264/16384 phases=3075/0/189/0 stop=COMPLETED_NUMERICALLY uncertainExamples=[RootSolution(x=1.9999999999999998, residual=1.0E-15, validation=UNCERTAIN, method=TANGENTIAL_MINIMUM, bracket=SearchInterval(minimum=1.9999999999999996, maximum=1.9999999999999998))]
+F4.2_MINIMUM expression=(x-2)^2+0.000000000000001 level=APPROFONDI solutions=0 uncertain=1 rejected=0 work=3264/65536 phases=3075/0/189/0 stop=COMPLETED_NUMERICALLY uncertainExamples=[RootSolution(x=1.9999999999999998, residual=1.0E-15, validation=UNCERTAIN, method=TANGENTIAL_MINIMUM, bracket=SearchInterval(minimum=1.9999999999999996, maximum=1.9999999999999998))]
+F4.2_MINIMUM expression=x^2+0.000000000000000000000000000001 level=RAPIDE solutions=0 uncertain=1 rejected=0 work=1416/4096 phases=1026/0/390/0 stop=COMPLETED_NUMERICALLY uncertainExamples=[RootSolution(x=-9.344176489687688E-24, residual=1.0E-30, validation=UNCERTAIN, method=TANGENTIAL_MINIMUM, bracket=SearchInterval(minimum=-9.383159688555562E-24, maximum=-9.383140233930965E-24))]
+F4.2_MINIMUM expression=x^2+0.000000000000000000000000000001 level=STANDARD solutions=0 uncertain=1 rejected=0 work=3465/16384 phases=3075/0/390/0 stop=COMPLETED_NUMERICALLY uncertainExamples=[RootSolution(x=0.0, residual=1.0E-30, validation=UNCERTAIN, method=TANGENTIAL_MINIMUM, bracket=SearchInterval(minimum=-0.001953125, maximum=0.001953125))]
+F4.2_MINIMUM expression=x^2+0.000000000000000000000000000001 level=APPROFONDI solutions=0 uncertain=1 rejected=0 work=3459/65536 phases=3075/0/384/0 stop=COMPLETED_NUMERICALLY uncertainExamples=[RootSolution(x=0.0, residual=1.0E-30, validation=UNCERTAIN, method=TANGENTIAL_MINIMUM, bracket=SearchInterval(minimum=-0.001953125, maximum=0.001953125))]
+F4.2_ANALYTIC interval=(-10.0, 10.0) validDistinct=522 missed=115 falsePositives=0 duplicates=0
+F4.2_ANALYTIC interval=(-1.0, 1.0) validDistinct=63 missed=0 falsePositives=0 duplicates=0
+F4.2_NON_GRID_TANGENT solutions=1 uncertain=0 rejected=0 work=3282/16384 phases=3075/0/207/0 stop=COMPLETED_NUMERICALLY
+F4.2_PROFILE expression=sin(x) interval=[-10.0,10.0] level=RAPIDE solutions=7 uncertain=0 rejected=0 unresolved=0 work=1632/4096 phases=1026/480/0/126 stop=COMPLETED_NUMERICALLY
+F4.2_PROFILE expression=sin(x) interval=[-10.0,10.0] level=STANDARD solutions=7 uncertain=0 rejected=0 unresolved=0 work=3693/16384 phases=3075/456/0/162 stop=COMPLETED_NUMERICALLY
+F4.2_PROFILE expression=sin(x) interval=[-10.0,10.0] level=APPROFONDI solutions=7 uncertain=0 rejected=0 unresolved=0 work=3693/65536 phases=3075/456/0/162 stop=COMPLETED_NUMERICALLY
+F4.2_PROFILE expression=sin(10*x) interval=[-10.0,10.0] level=RAPIDE solutions=1 uncertain=62 rejected=0 unresolved=62 work=4095/4096 phases=1026/3069/0/0 stop=BUDGET_EXHAUSTED
+F4.2_PROFILE expression=sin(10*x) interval=[-10.0,10.0] level=STANDARD solutions=63 uncertain=0 rejected=0 unresolved=0 work=9204/16384 phases=3075/4632/0/1497 stop=COMPLETED_NUMERICALLY
+F4.2_PROFILE expression=sin(10*x) interval=[-10.0,10.0] level=APPROFONDI solutions=63 uncertain=0 rejected=0 unresolved=0 work=9204/65536 phases=3075/4632/0/1497 stop=COMPLETED_NUMERICALLY
+F4.2_PROFILE expression=sin(100*x) interval=[-10.0,10.0] level=RAPIDE solutions=1 uncertain=44 rejected=0 unresolved=44 work=4095/4096 phases=1026/3069/0/0 stop=BUDGET_EXHAUSTED
+F4.2_PROFILE expression=sin(100*x) interval=[-10.0,10.0] level=STANDARD solutions=1 uncertain=636 rejected=0 unresolved=636 work=16383/16384 phases=3075/13308/0/0 stop=BUDGET_EXHAUSTED
+F4.2_PROFILE expression=sin(100*x) interval=[-10.0,10.0] level=APPROFONDI solutions=522 uncertain=114 rejected=1 unresolved=115 work=65535/65536 phases=3075/46881/0/15579 stop=BUDGET_EXHAUSTED
+F4.2_PROFILE expression=sin(100*x) interval=[-1.0,1.0] level=RAPIDE solutions=1 uncertain=62 rejected=0 unresolved=62 work=4095/4096 phases=1026/3069/0/0 stop=BUDGET_EXHAUSTED
+F4.2_PROFILE expression=sin(100*x) interval=[-1.0,1.0] level=STANDARD solutions=63 uncertain=0 rejected=0 unresolved=0 work=9204/16384 phases=3075/4635/0/1494 stop=COMPLETED_NUMERICALLY
+F4.2_PROFILE expression=sin(100*x) interval=[-1.0,1.0] level=APPROFONDI solutions=63 uncertain=0 rejected=0 unresolved=0 work=9204/65536 phases=3075/4635/0/1494 stop=COMPLETED_NUMERICALLY
+]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.domain.functions.analysis.TangentNormalEngineTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:38.444Z" time="0.019">
+    <properties />
+    <testcase name="usesParameterSnapshotsAndCompiledExpressionsAcrossIndependentFunctions" classname="com.example.calcstudiopro.domain.functions.analysis.TangentNormalEngineTest" time="0.013" />
+    <testcase name="respectsAngularModesAndTrigonometricDerivatives" classname="com.example.calcstudiopro.domain.functions.analysis.TangentNormalEngineTest" time="0.001" />
+    <testcase name="handlesHorizontalAndVerticalAxisLinesWithoutInfiniteSlopes" classname="com.example.calcstudiopro.domain.functions.analysis.TangentNormalEngineTest" time="0.001" />
+    <testcase name="retainsStablePointDirectionWhenSlopeOrInterceptIsExtreme" classname="com.example.calcstudiopro.domain.functions.analysis.TangentNormalEngineTest" time="0.0" />
+    <testcase name="mapsUndefinedAndIndeterminateDerivativesWithoutInventingVerticalTangents" classname="com.example.calcstudiopro.domain.functions.analysis.TangentNormalEngineTest" time="0.002" />
+    <testcase name="buildsRegularTangentAndNormalThroughTheContactPoint" classname="com.example.calcstudiopro.domain.functions.analysis.TangentNormalEngineTest" time="0.001" />
+    <testcase name="cancellationBeforeEvaluationReturnsTypedCancelledResult" classname="com.example.calcstudiopro.domain.functions.analysis.TangentNormalEngineTest" time="0.001" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.domain.functions.MathExpressionDifferentiationTest" tests="12" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:33.302Z" time="0.095">
+    <properties />
+    <testcase name="parameterMetadataIsStructuralImmutableAndAngleAware" classname="com.example.calcstudiopro.domain.functions.MathExpressionDifferentiationTest" time="0.033" />
+    <testcase name="constantDerivativeIsNotInferredFromPointwiseCancellation" classname="com.example.calcstudiopro.domain.functions.MathExpressionDifferentiationTest" time="0.017" />
+    <testcase name="parametersAreConstantsAndDiscreteSmoothRegionsHaveZeroDerivatives" classname="com.example.calcstudiopro.domain.functions.MathExpressionDifferentiationTest" time="0.008" />
+    <testcase name="scalarEvaluationAndDifferentiatedValueAgreeAndFiniteDifferencesCheckRegularPoints" classname="com.example.calcstudiopro.domain.functions.MathExpressionDifferentiationTest" time="0.003" />
+    <testcase name="metadataTracksParametersAndNestedAngleFunctions" classname="com.example.calcstudiopro.domain.functions.MathExpressionDifferentiationTest" time="0.001" />
+    <testcase name="powersDistinguishStructuralExponentDependency" classname="com.example.calcstudiopro.domain.functions.MathExpressionDifferentiationTest" time="0.004" />
+    <testcase name="exponentialLogarithmicAndComposedRules" classname="com.example.calcstudiopro.domain.functions.MathExpressionDifferentiationTest" time="0.002" />
+    <testcase name="valueAndDerivativeStatusesAreIndependent" classname="com.example.calcstudiopro.domain.functions.MathExpressionDifferentiationTest" time="0.01" />
+    <testcase name="domainLimitsAndTanThresholdFollowScalarEvaluator" classname="com.example.calcstudiopro.domain.functions.MathExpressionDifferentiationTest" time="0.001" />
+    <testcase name="nonsmoothAndDiscreteFunctionsNeverClaimUnsupportedCertainty" classname="com.example.calcstudiopro.domain.functions.MathExpressionDifferentiationTest" time="0.006" />
+    <testcase name="trigonometricRulesRespectRadiansAndDegrees" classname="com.example.calcstudiopro.domain.functions.MathExpressionDifferentiationTest" time="0.003" />
+    <testcase name="analyticPolynomialProductAndQuotientRules" classname="com.example.calcstudiopro.domain.functions.MathExpressionDifferentiationTest" time="0.004" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.domain.functions.MathExpressionEngineTest" tests="13" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:33.406Z" time="0.041">
+    <properties />
+    <testcase name="deeplyNestedExpressionsReturnAControlledCompilationOrEvaluationResult" classname="com.example.calcstudiopro.domain.functions.MathExpressionEngineTest" time="0.014" />
+    <testcase name="implicitMultiplicationIncludesVariablesAndFunctions" classname="com.example.calcstudiopro.domain.functions.MathExpressionEngineTest" time="0.004" />
+    <testcase name="reportsTypedDomainAndEvaluationErrors" classname="com.example.calcstudiopro.domain.functions.MathExpressionEngineTest" time="0.004" />
+    <testcase name="incompleteFunctionCallsReportMissingParenthesesAtEndOfSource" classname="com.example.calcstudiopro.domain.functions.MathExpressionEngineTest" time="0.001" />
+    <testcase name="parametersDefaultToOneAndCanBeOverridden" classname="com.example.calcstudiopro.domain.functions.MathExpressionEngineTest" time="0.001" />
+    <testcase name="trigonometrySupportsRadiansAndDegrees" classname="com.example.calcstudiopro.domain.functions.MathExpressionEngineTest" time="0.002" />
+    <testcase name="basicAndVariadicFunctions" classname="com.example.calcstudiopro.domain.functions.MathExpressionEngineTest" time="0.001" />
+    <testcase name="rejectsExpressionsLongerThan4096CharactersWithATypedError" classname="com.example.calcstudiopro.domain.functions.MathExpressionEngineTest" time="0.002" />
+    <testcase name="arithmeticAndPrecedence" classname="com.example.calcstudiopro.domain.functions.MathExpressionEngineTest" time="0.001" />
+    <testcase name="compilationCanBeEvaluatedRepeatedlyWithoutChangingExpression" classname="com.example.calcstudiopro.domain.functions.MathExpressionEngineTest" time="0.001" />
+    <testcase name="powersAreRightAssociativeAndBindBeforeUnarySigns" classname="com.example.calcstudiopro.domain.functions.MathExpressionEngineTest" time="0.0" />
+    <testcase name="reportsSyntaxParenthesisUnknownFunctionAndArityErrors" classname="com.example.calcstudiopro.domain.functions.MathExpressionEngineTest" time="0.003" />
+    <testcase name="logarithmsAndRoots" classname="com.example.calcstudiopro.domain.functions.MathExpressionEngineTest" time="0.001" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.domain.ProgrammerCalculatorEngineTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:33.269Z" time="0.006">
+    <properties />
+    <testcase name="evaluatesLogicalOperationsWithRequestedPrecedence" classname="com.example.calcstudiopro.domain.ProgrammerCalculatorEngineTest" time="0.001" />
+    <testcase name="evaluatesNotParenthesesPowerAndFactorial" classname="com.example.calcstudiopro.domain.ProgrammerCalculatorEngineTest" time="0.0" />
+    <testcase name="rejectsNegativePowerWithNonIntegerResult" classname="com.example.calcstudiopro.domain.ProgrammerCalculatorEngineTest" time="0.001" />
+    <testcase name="supportsTheSignedSixtyFourBitMinimum" classname="com.example.calcstudiopro.domain.ProgrammerCalculatorEngineTest" time="0.001" />
+    <testcase name="shiftsByOneAndDetectsLeftShiftOverflow" classname="com.example.calcstudiopro.domain.ProgrammerCalculatorEngineTest" time="0.001" />
+    <testcase name="parsesValuesInBinaryOctalDecimalAndHexadecimal" classname="com.example.calcstudiopro.domain.ProgrammerCalculatorEngineTest" time="0.0" />
+    <testcase name="reportsOverflowForArithmeticAndOversizedLiterals" classname="com.example.calcstudiopro.domain.ProgrammerCalculatorEngineTest" time="0.002" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.domain.ProgrammerExpressionConverterTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:33.281Z" time="0.008">
+    <properties />
+    <testcase name="reportsOverflowWhenDecimalLiteralCannotFitInSixtyFourBits" classname="com.example.calcstudiopro.domain.ProgrammerExpressionConverterTest" time="0.004" />
+    <testcase name="convertsDecimalLiteralsByTruncatingFractionalParts" classname="com.example.calcstudiopro.domain.ProgrammerExpressionConverterTest" time="0.001" />
+    <testcase name="convertsEveryLiteralWithoutChangingOperatorsOrParentheses" classname="com.example.calcstudiopro.domain.ProgrammerExpressionConverterTest" time="0.003" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.ExampleUnitTest" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:32.928Z" time="0.0">
+    <properties />
+    <testcase name="addition_isCorrect" classname="com.example.calcstudiopro.ExampleUnitTest" time="0.0" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.ExpressionCursorTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:32.933Z" time="0.038">
+    <properties />
+    <testcase name="nestedExpressionsOperatorsAndLongTextKeepTheirSuffix" classname="com.example.calcstudiopro.ExpressionCursorTest" time="0.031" />
+    <testcase name="requiredExamples" classname="com.example.calcstudiopro.ExpressionCursorTest" time="0.002" />
+    <testcase name="functionsAreAtomicAndNumbersRemainEditable" classname="com.example.calcstudiopro.ExpressionCursorTest" time="0.005" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.finance.FinanceDisplayPolishTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:38.468Z" time="0.058">
+    <properties />
+    <testcase name="monetaryDurationAndRatePresentationHasIndependentPrecision" classname="com.example.calcstudiopro.finance.FinanceDisplayPolishTest" time="0.011" />
+    <testcase name="csvLocalTimestampAndContents" classname="com.example.calcstudiopro.finance.FinanceDisplayPolishTest" time="0.026" />
+    <testcase name="formattingInversesAndChangingUnitsPreserveCanonicalDraftUntilAnActualEdit" classname="com.example.calcstudiopro.finance.FinanceDisplayPolishTest" time="0.02" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.finance.FinancePreferencesTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:38.531Z" time="1.982">
+    <properties />
+    <testcase name="previousHistoryDisplaySettingsAreClampedWithoutChangingSavedValues" classname="com.example.calcstudiopro.finance.FinancePreferencesTest" time="0.042" />
+    <testcase name="onlyExplicitValidationWritesAndHistorySurvivesReopeningWithinItsLimit" classname="com.example.calcstudiopro.finance.FinancePreferencesTest" time="1.804" />
+    <testcase name="settingsPersistRestoreDefaultsAndDoNotRoundTheEngineNumber" classname="com.example.calcstudiopro.finance.FinancePreferencesTest" time="0.042" />
+    <testcase name="previousDisplaySettingsAreClampedWhenRead" classname="com.example.calcstudiopro.finance.FinancePreferencesTest" time="0.026" />
+    <testcase name="codecRoundTripsFlowsAndKeepsUnknownVersionsVisibleAndDeletable" classname="com.example.calcstudiopro.finance.FinancePreferencesTest" time="0.067" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.finance.FinancePresentationTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:40.517Z" time="0.003">
+    <properties />
+    <testcase name="aTableRejectsMisalignedRows" classname="com.example.calcstudiopro.finance.FinancePresentationTest" time="0.0" />
+    <testcase name="modesAreOrderedWithFinanceLastAndSecondaryRoutesBelongToTheirModes" classname="com.example.calcstudiopro.finance.FinancePresentationTest" time="0.002" />
+    <testcase name="csvEscapesTextAndPreservesExactNumericValues" classname="com.example.calcstudiopro.finance.FinancePresentationTest" time="0.001" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.finance.FinanceSessionsTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:40.523Z" time="0.01">
+    <properties />
+    <testcase name="unavailableUnsolvedAndMismatchedResultsCannotBeValidated" classname="com.example.calcstudiopro.finance.FinanceSessionsTest" time="0.004" />
+    <testcase name="anUnknownIsExclusiveReadOnlyAndReusesTheCurrentExactResult" classname="com.example.calcstudiopro.finance.FinanceSessionsTest" time="0.0" />
+    <testcase name="exampleLoadsInputsAndOptionsIntoOnlyItsTarget" classname="com.example.calcstudiopro.finance.FinanceSessionsTest" time="0.002" />
+    <testcase name="aNonReversibleToolCanUseFlowsAndAnApproximateResult" classname="com.example.calcstudiopro.finance.FinanceSessionsTest" time="0.001" />
+    <testcase name="anActivitySessionRetainsEachDraftAndResetOnlyTouchesItsOwnTool" classname="com.example.calcstudiopro.finance.FinanceSessionsTest" time="0.001" />
+    <testcase name="incompleteAndInvalidDraftsNeverReuseObsoleteResults" classname="com.example.calcstudiopro.finance.FinanceSessionsTest" time="0.001" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.finance.interest.InterestEngineTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:40.536Z" time="0.21">
+    <properties />
+    <testcase name="allFiveUnknownsRoundTripAcrossMechanismsAndRates" classname="com.example.calcstudiopro.finance.interest.InterestEngineTest" time="0.082" />
+    <testcase name="threeFieldsAndHistoryRecallPreserveTheCurrentPreciseResult" classname="com.example.calcstudiopro.finance.interest.InterestEngineTest" time="0.003" />
+    <testcase name="tinyRatesAndConversionsRemainEconomicEquivalents" classname="com.example.calcstudiopro.finance.interest.InterestEngineTest" time="0.005" />
+    <testcase name="degeneraciesAndInvalidDomains" classname="com.example.calcstudiopro.finance.interest.InterestEngineTest" time="0.004" />
+    <testcase name="restitutionMatchesFinalValueAndRetainsLastPartialPeriod" classname="com.example.calcstudiopro.finance.interest.InterestEngineTest" time="0.112" />
+    <testcase name="independentReferences" classname="com.example.calcstudiopro.finance.interest.InterestEngineTest" time="0.004" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.finance.interest.InterestGraphReadingTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:40.751Z" time="0.051">
+    <properties />
+    <testcase name="continuousAndNominalEffectiveComparisonUseTheirRespectiveMechanisms" classname="com.example.calcstudiopro.finance.interest.InterestGraphReadingTest" time="0.023" />
+    <testcase name="comparesPositiveAndNegativeRatesAtTermWithFixedDifferenceDirection" classname="com.example.calcstudiopro.finance.interest.InterestGraphReadingTest" time="0.016" />
+    <testcase name="partiallyInvalidAlternativeHasNoFictitiousValuePastCapitalZero" classname="com.example.calcstudiopro.finance.interest.InterestGraphReadingTest" time="0.004" />
+    <testcase name="consultsActualEvolutionInMonthsAtZeroIntermediateAndFractionalTerm" classname="com.example.calcstudiopro.finance.interest.InterestGraphReadingTest" time="0.007" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.finance.loan.LoanEngineTest" tests="19" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:40.813Z" time="1.674">
+    <properties />
+    <testcase name="ref01ZeroRateLevelPayments" classname="com.example.calcstudiopro.finance.loan.LoanEngineTest" time="0.017" />
+    <testcase name="ref03ConstantPrincipal" classname="com.example.calcstudiopro.finance.loan.LoanEngineTest" time="0.004" />
+    <testcase name="reversibleAcrossArchetypesFrequenciesAndConventions" classname="com.example.calcstudiopro.finance.loan.LoanEngineTest" time="0.797" />
+    <testcase name="bankNormalizesSignedHalfCentsAndDetectsBrokenAmortization" classname="com.example.calcstudiopro.finance.loan.LoanEngineTest" time="0.009" />
+    <testcase name="invalidInputsAndImpossibleOrIndeterminateInverses" classname="com.example.calcstudiopro.finance.loan.LoanEngineTest" time="0.002" />
+    <testcase name="onePeriodLargeRateSmallCapitalAndLongSchedules" classname="com.example.calcstudiopro.finance.loan.LoanEngineTest" time="0.771" />
+    <testcase name="annualRatesNearZeroAndPeriodicRatesNearLowerBound" classname="com.example.calcstudiopro.finance.loan.LoanEngineTest" time="0.032" />
+    <testcase name="exactDurationConversionForAllPeriodicities" classname="com.example.calcstudiopro.finance.loan.LoanEngineTest" time="0.01" />
+    <testcase name="ref06FractionalInverseDuration" classname="com.example.calcstudiopro.finance.loan.LoanEngineTest" time="0.001" />
+    <testcase name="signedReferencePaymentIsUsableForConstantPrincipalAndBullet" classname="com.example.calcstudiopro.finance.loan.LoanEngineTest" time="0.002" />
+    <testcase name="exactIntegerAndGenuineFractionAreDistinguished" classname="com.example.calcstudiopro.finance.loan.LoanEngineTest" time="0.004" />
+    <testcase name="ref08NegativeBulletInterestIsAnInflow" classname="com.example.calcstudiopro.finance.loan.LoanEngineTest" time="0.002" />
+    <testcase name="ref02NominalMonthlyAnnuity" classname="com.example.calcstudiopro.finance.loan.LoanEngineTest" time="0.009" />
+    <testcase name="inverseDurationPreservesReferenceForBothAmortizingMethods" classname="com.example.calcstudiopro.finance.loan.LoanEngineTest" time="0.001" />
+    <testcase name="ref07NegativeRateConstantPrincipal" classname="com.example.calcstudiopro.finance.loan.LoanEngineTest" time="0.0" />
+    <testcase name="effectiveFixedRatesApplyHalfUpAtExactTies" classname="com.example.calcstudiopro.finance.loan.LoanEngineTest" time="0.002" />
+    <testcase name="ref05AnnualEffectiveConversion" classname="com.example.calcstudiopro.finance.loan.LoanEngineTest" time="0.001" />
+    <testcase name="ref04BulletLoan" classname="com.example.calcstudiopro.finance.loan.LoanEngineTest" time="0.001" />
+    <testcase name="ref09RoundedPaymentsCloseExactly" classname="com.example.calcstudiopro.finance.loan.LoanEngineTest" time="0.001" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.FractionFormatterTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:32.979Z" time="0.024">
+    <properties />
+    <testcase name="formatsFractionsWithoutScientificNotation" classname="com.example.calcstudiopro.FractionFormatterTest" time="0.012" />
+    <testcase name="formatsLiveCalculatorValuesUsingTheExistingFractionRules" classname="com.example.calcstudiopro.FractionFormatterTest" time="0.011" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.functions.analysis.ui.FunctionAnalysisFormValidationTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:44.178Z" time="0.031">
+    <properties />
+    <testcase name="rejectsIncompleteNonFiniteAndInvalidIntervals" classname="com.example.calcstudiopro.functions.analysis.ui.FunctionAnalysisFormValidationTest" time="0.004" />
+    <testcase name="acceptsFrenchDecimalsAndScientificNotation" classname="com.example.calcstudiopro.functions.analysis.ui.FunctionAnalysisFormValidationTest" time="0.001" />
+    <testcase name="requestIdsIncreaseMonotonically" classname="com.example.calcstudiopro.functions.analysis.ui.FunctionAnalysisFormValidationTest" time="0.001" />
+    <testcase name="formatsOnlyRecognizedIntegerPowersWithoutChangingSource" classname="com.example.calcstudiopro.functions.analysis.ui.FunctionAnalysisFormValidationTest" time="0.013" />
+    <testcase name="contextSnapshotUsesValidatedSelectionAndOnlyRelevantParameters" classname="com.example.calcstudiopro.functions.analysis.ui.FunctionAnalysisFormValidationTest" time="0.01" />
+    <testcase name="intersectionValidationRequiresTwoDistinctValidatedFunctionsAndValidInterval" classname="com.example.calcstudiopro.functions.analysis.ui.FunctionAnalysisFormValidationTest" time="0.002" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.functions.analysis.ui.FunctionAnalysisStudyTableBuilderTest" tests="10" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:44.214Z" time="0.293">
+    <properties />
+    <testcase name="reciprocalKeepsDomainBreakAndDoesNotCreateArrowAcrossZero" classname="com.example.calcstudiopro.functions.analysis.ui.FunctionAnalysisStudyTableBuilderTest" time="0.045" />
+    <testcase name="cubicBuildsIndependentVariationAndCurvatureAxesWithInflexionValue" classname="com.example.calcstudiopro.functions.analysis.ui.FunctionAnalysisStudyTableBuilderTest" time="0.036" />
+    <testcase name="unresolvedZonesRemainExplicitAndInflectionDoesNotInventMissingSecondDerivative" classname="com.example.calcstudiopro.functions.analysis.ui.FunctionAnalysisStudyTableBuilderTest" time="0.031" />
+    <testcase name="constantStudyConsolidatesObservedPlateaux" classname="com.example.calcstudiopro.functions.analysis.ui.FunctionAnalysisStudyTableBuilderTest" time="0.009" />
+    <testcase name="squareRootKeepsIncludedDomainBoundaryAndDoesNotInventExcludedValues" classname="com.example.calcstudiopro.functions.analysis.ui.FunctionAnalysisStudyTableBuilderTest" time="0.035" />
+    <testcase name="curvatureDoesNotInventInflexionsForSquareOrFourthPower" classname="com.example.calcstudiopro.functions.analysis.ui.FunctionAnalysisStudyTableBuilderTest" time="0.033" />
+    <testcase name="absoluteValuePreservesNondifferentiablePointWithoutCreatingInflexions" classname="com.example.calcstudiopro.functions.analysis.ui.FunctionAnalysisStudyTableBuilderTest" time="0.039" />
+    <testcase name="stationaryInflectionAppearsInBothRelevantTables" classname="com.example.calcstudiopro.functions.analysis.ui.FunctionAnalysisStudyTableBuilderTest" time="0.032" />
+    <testcase name="studyEngineCancelsAfterWorkHasStartedAndReturnsCancelledPartialContract" classname="com.example.calcstudiopro.functions.analysis.ui.FunctionAnalysisStudyTableBuilderTest" time="0.005" />
+    <testcase name="detectedInflexionKeepsItsConfidenceAndUnavailableValueIsNotSynthesized" classname="com.example.calcstudiopro.functions.analysis.ui.FunctionAnalysisStudyTableBuilderTest" time="0.028" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.functions.analysis.ui.FunctionAnalysisViewModelTest" tests="16" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:44.519Z" time="1.628">
+    <properties />
+    <testcase name="retainedAnalysisResultCacheIsBounded" classname="com.example.calcstudiopro.functions.analysis.ui.FunctionAnalysisViewModelTest" time="0.068" />
+    <testcase name="rootAndIntersectionRequestsUseRealCompiledExpressionsAndReturnCoordinates" classname="com.example.calcstudiopro.functions.analysis.ui.FunctionAnalysisViewModelTest" time="0.019" />
+    <testcase name="cancellationKeepsOnlyPartialResultsActuallyReturnedByTheEngine" classname="com.example.calcstudiopro.functions.analysis.ui.FunctionAnalysisViewModelTest" time="0.011" />
+    <testcase name="changedMathContextPurgesRetainedOverlayResultsAndDoesNotReuseThemAfterRevert" classname="com.example.calcstudiopro.functions.analysis.ui.FunctionAnalysisViewModelTest" time="0.019" />
+    <testcase name="replacedRequestCannotPublishAndLatestRequestWins" classname="com.example.calcstudiopro.functions.analysis.ui.FunctionAnalysisViewModelTest" time="0.006" />
+    <testcase name="changingAnUnrelatedThirdFunctionKeepsIntersectionAnalysisCompatible" classname="com.example.calcstudiopro.functions.analysis.ui.FunctionAnalysisViewModelTest" time="0.018" />
+    <testcase name="changingOnlyTangentAbscissaReplacesThePreviousGraphLine" classname="com.example.calcstudiopro.functions.analysis.ui.FunctionAnalysisViewModelTest" time="0.42" />
+    <testcase name="compatibleRootSearchAndFunctionStudyResultsRemainAvailableTogether" classname="com.example.calcstudiopro.functions.analysis.ui.FunctionAnalysisViewModelTest" time="0.25" />
+    <testcase name="uncertainEndpointRootsReachAnalysisGraphAsPartialUncertainMarkers" classname="com.example.calcstudiopro.functions.analysis.ui.FunctionAnalysisViewModelTest" time="0.019" />
+    <testcase name="mathIdentityIgnoresDraftAndGraphPresentationButTracksRelevantInputs" classname="com.example.calcstudiopro.functions.analysis.ui.FunctionAnalysisViewModelTest" time="0.001" />
+    <testcase name="functionStudyAndPointwiseEnginesPublishTheirTypedResults" classname="com.example.calcstudiopro.functions.analysis.ui.FunctionAnalysisViewModelTest" time="0.487" />
+    <testcase name="changingStudyCancelsAndIsolatesAnInFlightResult" classname="com.example.calcstudiopro.functions.analysis.ui.FunctionAnalysisViewModelTest" time="0.01" />
+    <testcase name="aValidatedRootRemainsValidatedInsideAPartialSearchOverlay" classname="com.example.calcstudiopro.functions.analysis.ui.FunctionAnalysisViewModelTest" time="0.008" />
+    <testcase name="realStudyAndTangentResultsFeedExtremaInflectionAndHorizontalVerticalLines" classname="com.example.calcstudiopro.functions.analysis.ui.FunctionAnalysisViewModelTest" time="0.232" />
+    <testcase name="graphHandoffExistsOnlyForCurrentAvailableOrPartialAnalysisContext" classname="com.example.calcstudiopro.functions.analysis.ui.FunctionAnalysisViewModelTest" time="0.029" />
+    <testcase name="changingOneFunctionInvalidatesItsResultsButPreservesTheOtherFunctionResults" classname="com.example.calcstudiopro.functions.analysis.ui.FunctionAnalysisViewModelTest" time="0.026" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.functions.domain.FunctionAnalysisPersistenceTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:46.151Z" time="0.003">
+    <properties />
+    <testcase name="historyCapsAtThirtyAndDeduplicatesOnlyAdjacentRequests" classname="com.example.calcstudiopro.functions.domain.FunctionAnalysisPersistenceTest" time="0.002" />
+    <testcase name="historyValidityAndEquivalenceUseTheCompleteContext" classname="com.example.calcstudiopro.functions.domain.FunctionAnalysisPersistenceTest" time="0.001" />
+    <testcase name="rememberedSettingsRejectInvalidIntervalsAndNonFinitePoints" classname="com.example.calcstudiopro.functions.domain.FunctionAnalysisPersistenceTest" time="0.0" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.functions.domain.FunctionStudyQualificationTest" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:46.157Z" time="0.004">
+    <properties />
+    <testcase name="sixSlotsEvaluateIndependentlyAndSparseF5F6StudiesRemainStable" classname="com.example.calcstudiopro.functions.domain.FunctionStudyQualificationTest" time="0.004" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.functions.domain.FunctionStudyTest" tests="22" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:46.188Z" time="0.098">
+    <properties />
+    <testcase name="visibilityIsIndependentFromAnEmptySlot" classname="com.example.calcstudiopro.functions.domain.FunctionStudyTest" time="0.013" />
+    <testcase name="evaluationUsesValidatedExpressionInsteadOfCurrentDraft" classname="com.example.calcstudiopro.functions.domain.FunctionStudyTest" time="0.001" />
+    <testcase name="draftModifiedIndicatorTracksOnlyDraftVersusValidatedText" classname="com.example.calcstudiopro.functions.domain.FunctionStudyTest" time="0.001" />
+    <testcase name="studiesHaveIndependentIdsParametersSlotsAndModes" classname="com.example.calcstudiopro.functions.domain.FunctionStudyTest" time="0.0" />
+    <testcase name="mathErrorsArePropagatedAsTypedFunctionEvaluationFailures" classname="com.example.calcstudiopro.functions.domain.FunctionStudyTest" time="0.002" />
+    <testcase name="parameterRegistryRejectsReservedNamesAndNonFiniteValues" classname="com.example.calcstudiopro.functions.domain.FunctionStudyTest" time="0.002" />
+    <testcase name="parametersAreSharedAcrossAllFunctionsInOneStudy" classname="com.example.calcstudiopro.functions.domain.FunctionStudyTest" time="0.001" />
+    <testcase name="successfulValidationPromotesDraftAndReturnsExplicitAcceptedResult" classname="com.example.calcstudiopro.functions.domain.FunctionStudyTest" time="0.0" />
+    <testcase name="valueTableSettingsArePartOfStudyRevisionsAndSurviveStudyCopies" classname="com.example.calcstudiopro.functions.domain.FunctionStudyTest" time="0.001" />
+    <testcase name="parameterUsageExcludesFunctionsConstantsAndIndependentVariable" classname="com.example.calcstudiopro.functions.domain.FunctionStudyTest" time="0.067" />
+    <testcase name="invalidDraftPreservesPreviouslyValidatedExpressionAndText" classname="com.example.calcstudiopro.functions.domain.FunctionStudyTest" time="0.0" />
+    <testcase name="copiesChangingStudyIdentityReassociateHistoryWithoutMutatingTheSource" classname="com.example.calcstudiopro.functions.domain.FunctionStudyTest" time="0.001" />
+    <testcase name="angleModeIsStudyLocalAndChangesEvaluationWithoutRecompilation" classname="com.example.calcstudiopro.functions.domain.FunctionStudyTest" time="0.001" />
+    <testcase name="validatingBlankDraftClearsAFunction" classname="com.example.calcstudiopro.functions.domain.FunctionStudyTest" time="0.0" />
+    <testcase name="paletteDefaultsAreDistinctAndDuplicateSlotColorsAreAllowed" classname="com.example.calcstudiopro.functions.domain.FunctionStudyTest" time="0.001" />
+    <testcase name="unusedParameterValuesAreRetainedForFutureExpressions" classname="com.example.calcstudiopro.functions.domain.FunctionStudyTest" time="0.0" />
+    <testcase name="draftModificationAndUnsavedStudyModificationAreIndependent" classname="com.example.calcstudiopro.functions.domain.FunctionStudyTest" time="0.0" />
+    <testcase name="absentParameterDefaultsToOne" classname="com.example.calcstudiopro.functions.domain.FunctionStudyTest" time="0.001" />
+    <testcase name="studyKindsEnforceNamedStudyNamesWithoutAddingLifecycleOperations" classname="com.example.calcstudiopro.functions.domain.FunctionStudyTest" time="0.0" />
+    <testcase name="namedStudiesRequireANonBlankName" classname="com.example.calcstudiopro.functions.domain.FunctionStudyTest" time="0.001" />
+    <testcase name="newWorkingSessionAlwaysCreatesSixStableOrderedSlots" classname="com.example.calcstudiopro.functions.domain.FunctionStudyTest" time="0.0" />
+    <testcase name="resettingParameterRemovesExplicitEntryAndRestoresDefaultValue" classname="com.example.calcstudiopro.functions.domain.FunctionStudyTest" time="0.001" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.functions.FunctionStudyManagementViewModelTest" tests="12" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:42.494Z" time="1.064">
+    <properties />
+    <testcase name="unsavedChangesAreDistinctFromAutosaveAndRecoveryProtectsThemOnStudyChange" classname="com.example.calcstudiopro.functions.FunctionStudyManagementViewModelTest" time="0.242" />
+    <testcase name="saveAsAndExplicitSaveUpdateOnlyTheNamedStudy" classname="com.example.calcstudiopro.functions.FunctionStudyManagementViewModelTest" time="0.119" />
+    <testcase name="newStudyCreatesSixEmptyOrderedSlotsAndAutosavesTheNewWorkingCopy" classname="com.example.calcstudiopro.functions.FunctionStudyManagementViewModelTest" time="0.037" />
+    <testcase name="saveAsReassociatesEveryHistoryTypeAndPreservesTheSourceAndStudySettings" classname="com.example.calcstudiopro.functions.FunctionStudyManagementViewModelTest" time="0.218" />
+    <testcase name="failedNamedStudyUpdateReportsConflictWithoutChangingTheWorkingCopy" classname="com.example.calcstudiopro.functions.FunctionStudyManagementViewModelTest" time="0.074" />
+    <testcase name="storageFailureIsReportedAndLastNamedDataRemainsReadable" classname="com.example.calcstudiopro.functions.FunctionStudyManagementViewModelTest" time="0.032" />
+    <testcase name="openingNamedStudyLoadsSlotsAndDraftsIntoAnIndependentWorkingSession" classname="com.example.calcstudiopro.functions.FunctionStudyManagementViewModelTest" time="0.053" />
+    <testcase name="renameAndDeleteUseStableIdAndDeletionRequiresConfirmation" classname="com.example.calcstudiopro.functions.FunctionStudyManagementViewModelTest" time="0.087" />
+    <testcase name="saveAsWriteFailureWithAnalysisHistoryIsReturnedWithoutChangingTheActiveStudy" classname="com.example.calcstudiopro.functions.FunctionStudyManagementViewModelTest" time="0.047" />
+    <testcase name="refusingRecoveryReplacementLeavesCurrentStudyAndExistingRecoveryUntouched" classname="com.example.calcstudiopro.functions.FunctionStudyManagementViewModelTest" time="0.068" />
+    <testcase name="recoverySurvivesViewModelRestartAndCanBeRestoredWithoutRecompilingDrafts" classname="com.example.calcstudiopro.functions.FunctionStudyManagementViewModelTest" time="0.058" />
+    <testcase name="unsavedDraftInPlainSessionRemainsMarkedAfterRestartDespiteAutosave" classname="com.example.calcstudiopro.functions.FunctionStudyManagementViewModelTest" time="0.027" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.functions.FunctionStudyViewModelTest" tests="10" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:43.561Z" time="0.614">
+    <properties />
+    <testcase name="sliderChangesPublishImmediatelySkipDuplicatesAndPersistOnlyTheFinalValue" classname="com.example.calcstudiopro.functions.FunctionStudyViewModelTest" time="0.02" />
+    <testcase name="analysisSettingsArePersistedAfterTheDebounceWithoutWritingEveryEdit" classname="com.example.calcstudiopro.functions.FunctionStudyViewModelTest" time="0.32" />
+    <testcase name="graphParameterAndAngleChangesAutosaveWithoutRecompilingValidatedExpressions" classname="com.example.calcstudiopro.functions.FunctionStudyViewModelTest" time="0.051" />
+    <testcase name="loadFailureIsShownWithoutCreatingADefaultStudy" classname="com.example.calcstudiopro.functions.FunctionStudyViewModelTest" time="0.004" />
+    <testcase name="incompleteDraftIsPersistedWithoutReplacingTheValidatedExpression" classname="com.example.calcstudiopro.functions.FunctionStudyViewModelTest" time="0.048" />
+    <testcase name="a1ChangesAutosaveOnlyTheWorkingSession" classname="com.example.calcstudiopro.functions.FunctionStudyViewModelTest" time="0.047" />
+    <testcase name="graphSettingsExposeAutosaveFailureWithoutDiscardingTheWorkingChange" classname="com.example.calcstudiopro.functions.FunctionStudyViewModelTest" time="0.01" />
+    <testcase name="validationFailureKeepsTheDraftAndSuccessAcceptsOnlyTheDraft" classname="com.example.calcstudiopro.functions.FunctionStudyViewModelTest" time="0.062" />
+    <testcase name="saveFailureKeepsTheChangedStudyInMemoryAndExposesTheError" classname="com.example.calcstudiopro.functions.FunctionStudyViewModelTest" time="0.013" />
+    <testcase name="analysisSettingsAndHistoryAutosavePerStudyAndAdjacentDuplicatesRefreshStableEntry" classname="com.example.calcstudiopro.functions.FunctionStudyViewModelTest" time="0.039" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.functions.graph.FunctionGraphCalculatorTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:46.292Z" time="0.065">
+    <properties />
+    <testcase name="duplicateOrOlderGenerationIsRejectedAsObsolete" classname="com.example.calcstudiopro.functions.graph.FunctionGraphCalculatorTest" time="0.04" />
+    <testcase name="hiddenFunctionIsNotEvaluated" classname="com.example.calcstudiopro.functions.graph.FunctionGraphCalculatorTest" time="0.01" />
+    <testcase name="explicitCancellationStopsActiveGenerationWithoutReturningPartialResult" classname="com.example.calcstudiopro.functions.graph.FunctionGraphCalculatorTest" time="0.009" />
+    <testcase name="newerGenerationCancelsTheOldRequestAndOnlyNewResultCompletes" classname="com.example.calcstudiopro.functions.graph.FunctionGraphCalculatorTest" time="0.005" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.functions.graph.FunctionGraphCoverageTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:46.360Z" time="0.639">
+    <properties />
+    <testcase name="cotangentUserViewportsReportExplorationAndRepresentedCoverage" classname="com.example.calcstudiopro.functions.graph.FunctionGraphCoverageTest" time="0.272" />
+    <testcase name="reportedViewportRangesOrthonormalizeWithinTheRealisticPlotDimensions" classname="com.example.calcstudiopro.functions.graph.FunctionGraphCoverageTest" time="0.034" />
+    <testcase name="sixDifficultVisibleFunctionsRetainGlobalCoverageWithoutExceedingLimits" classname="com.example.calcstudiopro.functions.graph.FunctionGraphCoverageTest" time="0.183" />
+    <testcase name="representativeFunctionFamiliesStayFiniteAndWithinPerFunctionBudgets" classname="com.example.calcstudiopro.functions.graph.FunctionGraphCoverageTest" time="0.149" />
+    <system-out><![CDATA[COVERAGE reset: evaluations=1629, initialIntervals=180, exploredIntervals=1448, subdivisions=634, domainOrDepthBreaks=175, unresolvedIntervals=176, segments=4, status=Partial(limit=SUBDIVISION_DEPTH), explored=-10.0..10.0, represented=0,9998, visibleX=0.9823272710123053, diagnosticsRepresented=0.9997626410590277, bounds=-10.0..10.0, elapsedMs=26
+COVERAGE orthonormal: evaluations=4096, initialIntervals=180, exploredIntervals=3916, subdivisions=2551, domainOrDepthBreaks=1, unresolvedIntervals=1367, segments=91, status=Partial(limit=FUNCTION_EVALUATIONS), explored=-1415.0..1415.0, represented=0,9120, visibleX=0.9119791666666527, diagnosticsRepresented=0.9119791666666675, bounds=-1415.0..1412.0520833333333, elapsedMs=74
+COVERAGE left120: evaluations=3367, initialIntervals=180, exploredIntervals=3186, subdivisions=1503, domainOrDepthBreaks=416, unresolvedIntervals=416, segments=5, status=Partial(limit=SUBDIVISION_DEPTH), explored=-5104.0..-4984.0, represented=0,9994, visibleX=0.985117276547939, diagnosticsRepresented=0.999435763888899, bounds=-5104.0..-4984.0, elapsedMs=51
+COVERAGE wideLeft: evaluations=4096, initialIntervals=180, exploredIntervals=3916, subdivisions=2531, domainOrDepthBreaks=0, unresolvedIntervals=1327, segments=74, status=Partial(limit=FUNCTION_EVALUATIONS), explored=-6180.0..-3910.0, represented=0,9283, visibleX=0.9282986111111139, diagnosticsRepresented=0.9282986111111139, bounds=-6180.0..-3910.0, elapsedMs=30
+COVERAGE farLeft: evaluations=4096, initialIntervals=180, exploredIntervals=3916, subdivisions=2594, domainOrDepthBreaks=0, unresolvedIntervals=1453, segments=80, status=Partial(limit=FUNCTION_EVALUATIONS), explored=-12940.0..-10480.0, represented=0,8808, visibleX=0.8808159722222227, diagnosticsRepresented=0.8808159722222227, bounds=-12940.0..-10480.0, elapsedMs=55
+ORTHO case=0 x=-10.0..10.0 y=-2830.0..2830.0 plot=1044.0x1782.0 scales=52.2/0.3148409893992933 result=Applied(viewport=GraphViewport(x=AxisRange(minimum=-1657.979797979798, maximum=1657.979797979798), y=AxisRange(minimum=-2830.0, maximum=2830.0)), alreadyOrthonormal=false)
+ORTHO case=1 x=-1415.0..1415.0 y=-2830.0..2830.0 plot=2244.0x876.0 scales=0.7929328621908127/0.15477031802120142 result=Applied(viewport=GraphViewport(x=AxisRange(minimum=-7249.45205479452, maximum=7249.45205479452), y=AxisRange(minimum=-2830.0, maximum=2830.0)), alreadyOrthonormal=false)
+ORTHO case=2 x=-5104.0..-4984.0 y=-2100.0..2400.0 plot=1044.0x1782.0 scales=8.7/0.396 result=Applied(viewport=GraphViewport(x=AxisRange(minimum=-6362.181818181818, maximum=-3725.818181818182), y=AxisRange(minimum=-2100.0, maximum=2400.0)), alreadyOrthonormal=false)
+ORTHO case=3 x=-6180.0..-3910.0 y=-2100.0..2400.0 plot=2244.0x876.0 scales=0.9885462555066079/0.19466666666666665 result=Applied(viewport=GraphViewport(x=AxisRange(minimum=-10808.698630136987, maximum=718.698630136987), y=AxisRange(minimum=-2100.0, maximum=2400.0)), alreadyOrthonormal=false)
+ORTHO case=4 x=-12940.0..-10480.0 y=-1300.0..1300.0 plot=1044.0x1782.0 scales=0.424390243902439/0.6853846153846154 result=Applied(viewport=GraphViewport(x=AxisRange(minimum=-12940.0, maximum=-10480.0), y=AxisRange(minimum=-2099.4827586206898, maximum=2099.4827586206898)), alreadyOrthonormal=false)
+SIX-CURVES total=18366 perFunction=[4096, 4096, 845, 4096, 4096, 1137] segments=[1, 41, 4, 65, 8, 18] status=[Partial(limit=FUNCTION_EVALUATIONS), Partial(limit=FUNCTION_EVALUATIONS), Partial(limit=SUBDIVISION_DEPTH), Partial(limit=FUNCTION_EVALUATIONS), Partial(limit=FUNCTION_EVALUATIONS), Partial(limit=SUBDIVISION_DEPTH)] elapsedMs=174.6157
+]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.functions.graph.FunctionGraphOpenContextTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:47.003Z" time="0.004">
+    <properties />
+    <testcase name="analysisContextSupportsSingleFunctionAndExactlyTwoIntersectionFunctions" classname="com.example.calcstudiopro.functions.graph.FunctionGraphOpenContextTest" time="0.0" />
+    <testcase name="overlaysMayBeMarkedAvailableButNeverActivateAutomatically" classname="com.example.calcstudiopro.functions.graph.FunctionGraphOpenContextTest" time="0.001" />
+    <testcase name="directOpeningAlwaysResetsToGeneralAndHasNoOverlaysEnabled" classname="com.example.calcstudiopro.functions.graph.FunctionGraphOpenContextTest" time="0.002" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.functions.graph.FunctionGraphSamplerTest" tests="20" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:47.014Z" time="0.287">
+    <properties />
+    <testcase name="squareRootInvalidDomainIsBrokenAndValidSideRemainsAvailable" classname="com.example.calcstudiopro.functions.graph.FunctionGraphSamplerTest" time="0.005" />
+    <testcase name="aNonFiniteEvaluationIsReportedAsNoDefinedSampledPortion" classname="com.example.calcstudiopro.functions.graph.FunctionGraphSamplerTest" time="0.01" />
+    <testcase name="refinementRespondsToPlotResolutionAndVerticalZoom" classname="com.example.calcstudiopro.functions.graph.FunctionGraphSamplerTest" time="0.005" />
+    <testcase name="reciprocalAsymptoteBetweenInitialSamplesBreaksAsymmetricWindow" classname="com.example.calcstudiopro.functions.graph.FunctionGraphSamplerTest" time="0.004" />
+    <testcase name="parametersAndAngleModeArePassedThroughOnEveryEvaluation" classname="com.example.calcstudiopro.functions.graph.FunctionGraphSamplerTest" time="0.002" />
+    <testcase name="requestCopiesMutableCollectionsAndValidatesCommonInputs" classname="com.example.calcstudiopro.functions.graph.FunctionGraphSamplerTest" time="0.001" />
+    <testcase name="samplingChecksCancellationDuringSubdivision" classname="com.example.calcstudiopro.functions.graph.FunctionGraphSamplerTest" time="0.001" />
+    <testcase name="invalidAndEmptySlotsDoNotConsumeGlobalEvaluationBudget" classname="com.example.calcstudiopro.functions.graph.FunctionGraphSamplerTest" time="0.044" />
+    <testcase name="oneInvalidExpressionDoesNotAffectTheOtherFiveFunctions" classname="com.example.calcstudiopro.functions.graph.FunctionGraphSamplerTest" time="0.006" />
+    <testcase name="reciprocalBreaksAtZeroWithoutConnectingBranches" classname="com.example.calcstudiopro.functions.graph.FunctionGraphSamplerTest" time="0.005" />
+    <testcase name="sixRegularFunctionsAreCalculatedIndependently" classname="com.example.calcstudiopro.functions.graph.FunctionGraphSamplerTest" time="0.007" />
+    <testcase name="sixCostlyFunctionsCanEachReachTheirIndividualBudgetUnderTheDefaultGlobalBudget" classname="com.example.calcstudiopro.functions.graph.FunctionGraphSamplerTest" time="0.115" />
+    <testcase name="sixFunctionsShareTheGlobalBudgetWithoutExceedingIt" classname="com.example.calcstudiopro.functions.graph.FunctionGraphSamplerTest" time="0.0" />
+    <testcase name="pointSegmentAndDepthBudgetsAreReportedExplicitly" classname="com.example.calcstudiopro.functions.graph.FunctionGraphSamplerTest" time="0.007" />
+    <testcase name="oneCostlyFunctionGetsTheSameIndividualBudgetFirstOrLast" classname="com.example.calcstudiopro.functions.graph.FunctionGraphSamplerTest" time="0.044" />
+    <testcase name="tangentAsymptoteDoesNotJoinBranches" classname="com.example.calcstudiopro.functions.graph.FunctionGraphSamplerTest" time="0.014" />
+    <testcase name="rapidlyOscillatingFunctionIsBoundedAndMarkedPartial" classname="com.example.calcstudiopro.functions.graph.FunctionGraphSamplerTest" time="0.006" />
+    <testcase name="aStraightLineNeedsNoAdaptiveSubdivisions" classname="com.example.calcstudiopro.functions.graph.FunctionGraphSamplerTest" time="0.002" />
+    <testcase name="perFunctionEvaluationBudgetReturnsExplicitPartialData" classname="com.example.calcstudiopro.functions.graph.FunctionGraphSamplerTest" time="0.001" />
+    <testcase name="regularLinesAndPolynomialsProduceOrderedFiniteSegments" classname="com.example.calcstudiopro.functions.graph.FunctionGraphSamplerTest" time="0.008" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.functions.graph.FunctionGraphStudyAdapterTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:47.305Z" time="0.023">
+    <properties />
+    <testcase name="adapterProvidesValidatedPerSlotParameterDependenciesAndVisibility" classname="com.example.calcstudiopro.functions.graph.FunctionGraphStudyAdapterTest" time="0.006" />
+    <testcase name="adapterKeepsStableSixSlotsReusesAstAndIgnoresDrafts" classname="com.example.calcstudiopro.functions.graph.FunctionGraphStudyAdapterTest" time="0.004" />
+    <testcase name="analysisVisibilityOverrideFiltersRenderingWithoutChangingStudyVisibilityOrColors" classname="com.example.calcstudiopro.functions.graph.FunctionGraphStudyAdapterTest" time="0.003" />
+    <testcase name="trackerAdvancesOnlyForValidatedExpressionsParametersAndAngleMode" classname="com.example.calcstudiopro.functions.graph.FunctionGraphStudyAdapterTest" time="0.006" />
+    <testcase name="renderingRejectsCachedSegmentsForARevealedSlotWithStaleParameters" classname="com.example.calcstudiopro.functions.graph.FunctionGraphStudyAdapterTest" time="0.003" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.functions.graph.FunctionGraphViewportMemoryTest" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:47.335Z" time="0.003">
+    <properties />
+    <testcase name="viewportBoundsRemainAttachedToTheStudyAcrossLayoutChanges" classname="com.example.calcstudiopro.functions.graph.FunctionGraphViewportMemoryTest" time="0.003" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.functions.graph.interaction.FunctionGraphCalculationCoordinatorTest" tests="16" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:47.343Z" time="0.077">
+    <properties />
+    <testcase name="parameterUsedOnlyByHiddenFunctionsDoesNotInvalidateVisibleCalculation" classname="com.example.calcstudiopro.functions.graph.interaction.FunctionGraphCalculationCoordinatorTest" time="0.018" />
+    <testcase name="contentRevisionInvalidatesOldResultButKeepsViewport" classname="com.example.calcstudiopro.functions.graph.interaction.FunctionGraphCalculationCoordinatorTest" time="0.005" />
+    <testcase name="parameterSharedByVisibleAndHiddenFunctionsResamplesVisibleSlotsOnly" classname="com.example.calcstudiopro.functions.graph.interaction.FunctionGraphCalculationCoordinatorTest" time="0.003" />
+    <testcase name="gestureEndCancelsAnObsoleteActiveRequestAndSubmitsFinalViewportImmediately" classname="com.example.calcstudiopro.functions.graph.interaction.FunctionGraphCalculationCoordinatorTest" time="0.002" />
+    <testcase name="intermediateSubmissionWaitsForTheConfigured250MillisecondInterval" classname="com.example.calcstudiopro.functions.graph.interaction.FunctionGraphCalculationCoordinatorTest" time="0.004" />
+    <testcase name="revealingPreviouslyUnsampledSlotAtSameMathRevisionIsNotMistakenForCoveredResult" classname="com.example.calcstudiopro.functions.graph.interaction.FunctionGraphCalculationCoordinatorTest" time="0.002" />
+    <testcase name="makingPreviouslyHiddenFunctionVisibleRequestsCurrentParameters" classname="com.example.calcstudiopro.functions.graph.interaction.FunctionGraphCalculationCoordinatorTest" time="0.003" />
+    <testcase name="visibilityChangesDoNotChangeMathRevisionButRevealUsesTheCurrentContext" classname="com.example.calcstudiopro.functions.graph.interaction.FunctionGraphCalculationCoordinatorTest" time="0.001" />
+    <testcase name="resultAndRequestContextArePublishedAtomicallyAndDuplicatesAreSuppressed" classname="com.example.calcstudiopro.functions.graph.interaction.FunctionGraphCalculationCoordinatorTest" time="0.001" />
+    <testcase name="contentRevisionChangeDuringDelayedCancellationCannotPublishTheOldBatch" classname="com.example.calcstudiopro.functions.graph.interaction.FunctionGraphCalculationCoordinatorTest" time="0.017" />
+    <testcase name="delayedCancellationKeepsOneReplaceablePendingViewportAndAcceptsOnlyTheLatest" classname="com.example.calcstudiopro.functions.graph.interaction.FunctionGraphCalculationCoordinatorTest" time="0.006" />
+    <testcase name="resizingRequestsNewPixelsWithoutChangingMathematicalBounds" classname="com.example.calcstudiopro.functions.graph.interaction.FunctionGraphCalculationCoordinatorTest" time="0.004" />
+    <testcase name="compatibleIntermediateResultIsAcceptedWithoutRestoringItsOldViewport" classname="com.example.calcstudiopro.functions.graph.interaction.FunctionGraphCalculationCoordinatorTest" time="0.0" />
+    <testcase name="parameterChangeResamplesOnlyDependentVisibleSlotsAndKeepsOtherCurveData" classname="com.example.calcstudiopro.functions.graph.interaction.FunctionGraphCalculationCoordinatorTest" time="0.003" />
+    <testcase name="hidingAFunctionDuringAnActiveSampleCancelsItsWorkAndKeepsVisibleCurves" classname="com.example.calcstudiopro.functions.graph.interaction.FunctionGraphCalculationCoordinatorTest" time="0.003" />
+    <testcase name="viewportPublishesImmediatelyAndOnlyLatestPendingViewportIsSubmitted" classname="com.example.calcstudiopro.functions.graph.interaction.FunctionGraphCalculationCoordinatorTest" time="0.002" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.functions.graph.interaction.FunctionGraphPointEvaluationCoordinatorTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:47.425Z" time="0.031">
+    <properties />
+    <testcase name="coalescesToOneLatestPendingRequestAndKeepsEvaluationOffCallerThread" classname="com.example.calcstudiopro.functions.graph.interaction.FunctionGraphPointEvaluationCoordinatorTest" time="0.012" />
+    <testcase name="invalidatedActiveEvaluationMayFinishButCannotUpdateAChangedSelection" classname="com.example.calcstudiopro.functions.graph.interaction.FunctionGraphPointEvaluationCoordinatorTest" time="0.018" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.functions.graph.interaction.FunctionGraphSelectionTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:47.459Z" time="0.083">
+    <properties />
+    <testcase name="markerDragClampsAtTheSelectedBranchEndpoints" classname="com.example.calcstudiopro.functions.graph.interaction.FunctionGraphSelectionTest" time="0.004" />
+    <testcase name="tapsCycleCandidatesAndDoubleTapCanRollbackImmediateSelection" classname="com.example.calcstudiopro.functions.graph.interaction.FunctionGraphSelectionTest" time="0.001" />
+    <testcase name="contentRevisionPreservesSelectedXUntilTheSlotIsRemoved" classname="com.example.calcstudiopro.functions.graph.interaction.FunctionGraphSelectionTest" time="0.0" />
+    <testcase name="hitTestingUsesVisibleReprojectedLinesAndStableSlotOrder" classname="com.example.calcstudiopro.functions.graph.interaction.FunctionGraphSelectionTest" time="0.023" />
+    <testcase name="hitTestingHandlesDenseCurvesAndRejectsClippedAwayRuns" classname="com.example.calcstudiopro.functions.graph.interaction.FunctionGraphSelectionTest" time="0.053" />
+    <testcase name="clearingSelectionRemovesMarkerAndRejectsItsLateEvaluation" classname="com.example.calcstudiopro.functions.graph.interaction.FunctionGraphSelectionTest" time="0.0" />
+    <testcase name="hitTestingDoesNotBridgeSeparateSegments" classname="com.example.calcstudiopro.functions.graph.interaction.FunctionGraphSelectionTest" time="0.0" />
+    <testcase name="evaluationResultsAreAcceptedOnlyForCurrentRequestAndContent" classname="com.example.calcstudiopro.functions.graph.interaction.FunctionGraphSelectionTest" time="0.001" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.functions.graph.interaction.FunctionGraphViewportControllerTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:47.545Z" time="0.011">
+    <properties />
+    <testcase name="resetAndResizeKeepTheSpecifiedMathematicalBounds" classname="com.example.calcstudiopro.functions.graph.interaction.FunctionGraphViewportControllerTest" time="0.0" />
+    <testcase name="inversePanReturnsToTheOriginalViewport" classname="com.example.calcstudiopro.functions.graph.interaction.FunctionGraphViewportControllerTest" time="0.002" />
+    <testcase name="oppositeZoomGesturesDoNotAccumulateMeaningfulDrift" classname="com.example.calcstudiopro.functions.graph.interaction.FunctionGraphViewportControllerTest" time="0.003" />
+    <testcase name="finiteEndpointsWithAnOverflowingSpanAreRefusedWithoutCreatingInvalidViewport" classname="com.example.calcstudiopro.functions.graph.interaction.FunctionGraphViewportControllerTest" time="0.001" />
+    <testcase name="precisionGuardWidensTheMinimumSpanAtLargeCoordinates" classname="com.example.calcstudiopro.functions.graph.interaction.FunctionGraphViewportControllerTest" time="0.001" />
+    <testcase name="focalPointFollowsCentroidDuringCombinedZoomAndTranslation" classname="com.example.calcstudiopro.functions.graph.interaction.FunctionGraphViewportControllerTest" time="0.001" />
+    <testcase name="panMovesBothAxesIndependentlyAndKeepsTheirSpans" classname="com.example.calcstudiopro.functions.graph.interaction.FunctionGraphViewportControllerTest" time="0.0" />
+    <testcase name="eventFactorAndGlobalSpanLimitsAreEnforcedWithoutInvalidRanges" classname="com.example.calcstudiopro.functions.graph.interaction.FunctionGraphViewportControllerTest" time="0.002" />
+    <testcase name="ulpGuardAtTheLargestFiniteCenterRefusesUnrepresentableZoom" classname="com.example.calcstudiopro.functions.graph.interaction.FunctionGraphViewportControllerTest" time="0.0" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.functions.graph.interaction.FunctionGraphViewportFittingTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:47.569Z" time="0.022">
+    <properties />
+    <testcase name="orthonormalizationIsIdempotentAndRejectsImpossibleExpansion" classname="com.example.calcstudiopro.functions.graph.interaction.FunctionGraphViewportFittingTest" time="0.003" />
+    <testcase name="partialStatusIsReportedAndIncompatibleOrUncoveredBatchIsRejected" classname="com.example.calcstudiopro.functions.graph.interaction.FunctionGraphViewportFittingTest" time="0.009" />
+    <testcase name="orthonormalizationUsesActualPlotAndOnlyExpandsOneAxis" classname="com.example.calcstudiopro.functions.graph.interaction.FunctionGraphViewportFittingTest" time="0.0" />
+    <testcase name="sixVisibleSlotsWithDifferentAmplitudesProduceFiniteFittingRange" classname="com.example.calcstudiopro.functions.graph.interaction.FunctionGraphViewportFittingTest" time="0.001" />
+    <testcase name="noDefinedPortionAndExtremeYRangeAreReportedWithoutChangingViewport" classname="com.example.calcstudiopro.functions.graph.interaction.FunctionGraphViewportFittingTest" time="0.001" />
+    <testcase name="eachVisibleSlotContributesItsOwnEnvelopeAndAdaptivePointDensityDoesNotChangeTheFit" classname="com.example.calcstudiopro.functions.graph.interaction.FunctionGraphViewportFittingTest" time="0.005" />
+    <testcase name="hiddenCurvesDoNotContributeAndDisjointSegmentsAreNotJoined" classname="com.example.calcstudiopro.functions.graph.interaction.FunctionGraphViewportFittingTest" time="0.001" />
+    <testcase name="zeroAndNonzeroConstantsReceiveNondegenerateRanges" classname="com.example.calcstudiopro.functions.graph.interaction.FunctionGraphViewportFittingTest" time="0.0" />
+    <testcase name="fitPreservesXClipsToDisplayedRangeAndAddsEightPercentMargin" classname="com.example.calcstudiopro.functions.graph.interaction.FunctionGraphViewportFittingTest" time="0.001" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.functions.graph.render.FunctionGraphAnalysisOverlaysTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:47.599Z" time="0.027">
+    <properties />
+    <testcase name="hitResolutionChoosesNearestUnlessCandidatesAreGenuinelyAmbiguous" classname="com.example.calcstudiopro.functions.graph.render.FunctionGraphAnalysisOverlaysTest" time="0.007" />
+    <testcase name="overlayCategoriesStartDisabledAndStaleContextClearsSelections" classname="com.example.calcstudiopro.functions.graph.render.FunctionGraphAnalysisOverlaysTest" time="0.0" />
+    <testcase name="overlayPaletteIsIndependentAndPartialSearchDoesNotHollowValidatedPoints" classname="com.example.calcstudiopro.functions.graph.render.FunctionGraphAnalysisOverlaysTest" time="0.005" />
+    <testcase name="lineFormsAreClippedToTheVisibleWindowAndUnavailableLinesAreOmitted" classname="com.example.calcstudiopro.functions.graph.render.FunctionGraphAnalysisOverlaysTest" time="0.007" />
+    <testcase name="onlyEnabledCategoriesAreProjectedAndEveryPointKeepsItsStatusAndPartialFlag" classname="com.example.calcstudiopro.functions.graph.render.FunctionGraphAnalysisOverlaysTest" time="0.001" />
+    <testcase name="viewportChangesOnlyProjectionAndHitTesterReturnsAllOverlappingPoints" classname="com.example.calcstudiopro.functions.graph.render.FunctionGraphAnalysisOverlaysTest" time="0.005" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.functions.graph.render.FunctionGraphGeometryTest" tests="14" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:47.633Z" time="0.089">
+    <properties />
+    <testcase name="finiteEndpointsWhoseDifferenceOverflowsAreClippedOrOmittedSafely" classname="com.example.calcstudiopro.functions.graph.render.FunctionGraphGeometryTest" time="0.027" />
+    <testcase name="geometryCanBeRebuiltForPortraitAndLandscapeWithoutChangingMathData" classname="com.example.calcstudiopro.functions.graph.render.FunctionGraphGeometryTest" time="0.005" />
+    <testcase name="xAndYTransformUseSeparateRangesAndKeepSegmentBreaks" classname="com.example.calcstudiopro.functions.graph.render.FunctionGraphGeometryTest" time="0.002" />
+    <testcase name="axesAppearOnlyAtMathematicalZeroInsideEachIndependentRange" classname="com.example.calcstudiopro.functions.graph.render.FunctionGraphGeometryTest" time="0.001" />
+    <testcase name="extremeRangesProduceBoundedFiniteTickAndGridGeometry" classname="com.example.calcstudiopro.functions.graph.render.FunctionGraphGeometryTest" time="0.014" />
+    <testcase name="extremeOffscreenValuesNeverProduceCanvasCoordinates" classname="com.example.calcstudiopro.functions.graph.render.FunctionGraphGeometryTest" time="0.009" />
+    <testcase name="floatingPointResiduesAtZeroAreNormalizedRelativeToTickSpacing" classname="com.example.calcstudiopro.functions.graph.render.FunctionGraphGeometryTest" time="0.001" />
+    <testcase name="zeroTickLabelAndPositionCoincideWithMathematicalAxes" classname="com.example.calcstudiopro.functions.graph.render.FunctionGraphGeometryTest" time="0.001" />
+    <testcase name="distantFiniteEndpointsAreClippedToVisiblePlot" classname="com.example.calcstudiopro.functions.graph.render.FunctionGraphGeometryTest" time="0.015" />
+    <testcase name="contrastOutlineIsDeterministicAndDoesNotChangeSavedColor" classname="com.example.calcstudiopro.functions.graph.render.FunctionGraphGeometryTest" time="0.002" />
+    <testcase name="finiteDoubleCoordinatesOutsideFloatRangeAreNeverEmitted" classname="com.example.calcstudiopro.functions.graph.render.FunctionGraphGeometryTest" time="0.001" />
+    <testcase name="genuineSmallTickValuesSurviveSmallAndExtremeZoomRanges" classname="com.example.calcstudiopro.functions.graph.render.FunctionGraphGeometryTest" time="0.0" />
+    <testcase name="gridModesProduceNoMajorOrMinorLinesAsRequested" classname="com.example.calcstudiopro.functions.graph.render.FunctionGraphGeometryTest" time="0.002" />
+    <testcase name="whollyOffscreenSegmentsAreOmittedAndDisjointBranchesStaySeparate" classname="com.example.calcstudiopro.functions.graph.render.FunctionGraphGeometryTest" time="0.002" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.functions.graph.render.FunctionGraphPathTransformTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:47.727Z" time="0.001">
+    <properties />
+    <testcase name="resizeTransformationMapsPlotCornersAndDoesNotTouchMathData" classname="com.example.calcstudiopro.functions.graph.render.FunctionGraphPathTransformTest" time="0.001" />
+    <testcase name="cachedPathAffineTransformMatchesCurrentMathematicalViewport" classname="com.example.calcstudiopro.functions.graph.render.FunctionGraphPathTransformTest" time="0.0" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.functions.graph.render.FunctionGraphRenderModelTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:47.739Z" time="0.017">
+    <properties />
+    <testcase name="disjointMathSegmentsRemainDisjointAndColorsAreNeverReassigned" classname="com.example.calcstudiopro.functions.graph.render.FunctionGraphRenderModelTest" time="0.002" />
+    <testcase name="joinsResultsByStableSlotIdAndKeepsF1ColorVisibility" classname="com.example.calcstudiopro.functions.graph.render.FunctionGraphRenderModelTest" time="0.003" />
+    <testcase name="emptyAndNotYetCalculatedAreDistinctAndErrorsArePreserved" classname="com.example.calcstudiopro.functions.graph.render.FunctionGraphRenderModelTest" time="0.01" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.functions.graph.ui.FunctionGraphSamplingNoticeTest" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:47.761Z" time="0.034">
+    <properties />
+    <testcase name="budgetAndPrecisionCausesAreNotExposedInTheUserMessage" classname="com.example.calcstudiopro.functions.graph.ui.FunctionGraphSamplingNoticeTest" time="0.034" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.functions.persistence.FunctionStudyStoreTest" tests="23" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:47.806Z" time="0.6">
+    <properties />
+    <testcase name="storageAccessFailureIsReturnedAsAResult" classname="com.example.calcstudiopro.functions.persistence.FunctionStudyStoreTest" time="0.006" />
+    <testcase name="previouslyValidatedExpressionThatNoLongerCompilesIsNotSilentlyReplaced" classname="com.example.calcstudiopro.functions.persistence.FunctionStudyStoreTest" time="0.007" />
+    <testcase name="twoNamedStudiesRoundTripAllSixSlotsWithoutCrossContamination" classname="com.example.calcstudiopro.functions.persistence.FunctionStudyStoreTest" time="0.037" />
+    <testcase name="cspfV3RejectsAnOverLimitHistoryCountBeforeReadingEntries" classname="com.example.calcstudiopro.functions.persistence.FunctionStudyStoreTest" time="0.008" />
+    <testcase name="truncatedWorkingRecordIsReportedAndNeverReplacedByLoadOrCreate" classname="com.example.calcstudiopro.functions.persistence.FunctionStudyStoreTest" time="0.023" />
+    <testcase name="restoreRecompilesValidatedExpressionsButIgnoresInvalidDrafts" classname="com.example.calcstudiopro.functions.persistence.FunctionStudyStoreTest" time="0.002" />
+    <testcase name="oversizedWorkingFileIsRejectedWithABoundedReadError" classname="com.example.calcstudiopro.functions.persistence.FunctionStudyStoreTest" time="0.034" />
+    <testcase name="writeFailureLeavesPreviouslyCommittedRecordReadable" classname="com.example.calcstudiopro.functions.persistence.FunctionStudyStoreTest" time="0.024" />
+    <testcase name="readsIndependentCspfV1FixtureWithDefaultsWithoutRewritingIt" classname="com.example.calcstudiopro.functions.persistence.FunctionStudyStoreTest" time="0.028" />
+    <testcase name="cspfV2SettingsAreIncludedInNamedAndRecoveryStudyRecords" classname="com.example.calcstudiopro.functions.persistence.FunctionStudyStoreTest" time="0.038" />
+    <testcase name="recoverySessionIsSeparateAndReplacementRequiresExplicitOptIn" classname="com.example.calcstudiopro.functions.persistence.FunctionStudyStoreTest" time="0.07" />
+    <testcase name="cspfV3RoundTripsTableSettingsAndAnalysisHistoryWithoutPersistingResults" classname="com.example.calcstudiopro.functions.persistence.FunctionStudyStoreTest" time="0.022" />
+    <testcase name="cspfV2RejectsInvalidTableSettingsOnWriteAndRead" classname="com.example.calcstudiopro.functions.persistence.FunctionStudyStoreTest" time="0.026" />
+    <testcase name="staleWriterCannotOverwriteARevisionSavedByAnotherStoreInstance" classname="com.example.calcstudiopro.functions.persistence.FunctionStudyStoreTest" time="0.028" />
+    <testcase name="absentWorkingSessionReturnsAUsableDefaultWithoutPersistingIt" classname="com.example.calcstudiopro.functions.persistence.FunctionStudyStoreTest" time="0.008" />
+    <testcase name="namedStudiesRemainIndependentFromWorkingSessionAndSupportCrud" classname="com.example.calcstudiopro.functions.persistence.FunctionStudyStoreTest" time="0.085" />
+    <testcase name="checksumAndMalformedPayloadAreReportedAsCorruption" classname="com.example.calcstudiopro.functions.persistence.FunctionStudyStoreTest" time="0.019" />
+    <testcase name="inaccessibleSessionIsNotTreatedAsAbsentAndReadFailurePreservesBytes" classname="com.example.calcstudiopro.functions.persistence.FunctionStudyStoreTest" time="0.022" />
+    <testcase name="unknownVersionIsReportedAndCannotBeOverwritten" classname="com.example.calcstudiopro.functions.persistence.FunctionStudyStoreTest" time="0.023" />
+    <testcase name="readsIndependentCspfV2FixtureAndDefaultsF45WithoutRewritingUntilSave" classname="com.example.calcstudiopro.functions.persistence.FunctionStudyStoreTest" time="0.021" />
+    <testcase name="namedLoadRejectsRecordWhoseStoredIdDoesNotMatchRequestedId" classname="com.example.calcstudiopro.functions.persistence.FunctionStudyStoreTest" time="0.023" />
+    <testcase name="workingSessionRoundTripsAllFieldsAndRebuildsValidatedAsts" classname="com.example.calcstudiopro.functions.persistence.FunctionStudyStoreTest" time="0.015" />
+    <testcase name="newlyAddedPaletteColorRoundTripsAndLegacyCspfColorNamesRemainReadable" classname="com.example.calcstudiopro.functions.persistence.FunctionStudyStoreTest" time="0.026" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.functions.table.FunctionValueTableAbscissaGeneratorTest" tests="10" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:48.410Z" time="0.025">
+    <properties />
+    <testcase name="intervalAndCountHonorsOneTwoAndMaximumPointCases" classname="com.example.calcstudiopro.functions.table.FunctionValueTableAbscissaGeneratorTest" time="0.001" />
+    <testcase name="stepChecksTheRowLimitBeforeCreatingTheOutputList" classname="com.example.calcstudiopro.functions.table.FunctionValueTableAbscissaGeneratorTest" time="0.003" />
+    <testcase name="customValuesPreserveOrderDuplicatesAndFrenchDecimals" classname="com.example.calcstudiopro.functions.table.FunctionValueTableAbscissaGeneratorTest" time="0.001" />
+    <testcase name="customValuesAcceptSpacesAsSeparatorsWithFrenchDecimalCommas" classname="com.example.calcstudiopro.functions.table.FunctionValueTableAbscissaGeneratorTest" time="0.0" />
+    <testcase name="intervalAndStepUsesIndexedValuesAndDoesNotAppendAnOffGridMaximum" classname="com.example.calcstudiopro.functions.table.FunctionValueTableAbscissaGeneratorTest" time="0.0" />
+    <testcase name="stepRejectsInvalidBoundsAndNonProgressingDoubleSteps" classname="com.example.calcstudiopro.functions.table.FunctionValueTableAbscissaGeneratorTest" time="0.003" />
+    <testcase name="intervalAndCountAvoidsOverflowForExtremeFiniteBounds" classname="com.example.calcstudiopro.functions.table.FunctionValueTableAbscissaGeneratorTest" time="0.002" />
+    <testcase name="intervalAndStepAcceptsARepresentationallyRoundedEndpointOnlyWithinUlpError" classname="com.example.calcstudiopro.functions.table.FunctionValueTableAbscissaGeneratorTest" time="0.0" />
+    <testcase name="customValuesRejectMoreThanOneThousandRowsWithoutTruncating" classname="com.example.calcstudiopro.functions.table.FunctionValueTableAbscissaGeneratorTest" time="0.004" />
+    <testcase name="customValuesRejectMalformedAndNonFiniteTokens" classname="com.example.calcstudiopro.functions.table.FunctionValueTableAbscissaGeneratorTest" time="0.01" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.functions.table.FunctionValueTableCalculationCoordinatorTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:48.439Z" time="0.085">
+    <properties />
+    <testcase name="draftsPresentationGraphVisibilityUnusedParametersAndIrrelevantAngleDoNotRecalculate" classname="com.example.calcstudiopro.functions.table.FunctionValueTableCalculationCoordinatorTest" time="0.032" />
+    <testcase name="cancellationIsCheckedForEveryCellAndRemainsControlFlow" classname="com.example.calcstudiopro.functions.table.FunctionValueTableCalculationCoordinatorTest" time="0.001" />
+    <testcase name="rapidRequestsKeepOneActiveAndReplaceTheSinglePendingRequest" classname="com.example.calcstudiopro.functions.table.FunctionValueTableCalculationCoordinatorTest" time="0.02" />
+    <testcase name="invalidSubmissionCancelsWorkAndPublishesTypedValidationState" classname="com.example.calcstudiopro.functions.table.FunctionValueTableCalculationCoordinatorTest" time="0.01" />
+    <testcase name="calculationRunsAsynchronouslyAndPublishesACompletedResult" classname="com.example.calcstudiopro.functions.table.FunctionValueTableCalculationCoordinatorTest" time="0.007" />
+    <testcase name="angleModeInvalidatesOnlyExpressionsThatUseAngularFunctions" classname="com.example.calcstudiopro.functions.table.FunctionValueTableCalculationCoordinatorTest" time="0.014" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.functions.table.FunctionValueTableCalculatorTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:48.535Z" time="0.709">
+    <properties />
+    <testcase name="valuesAreNotRoundedAndSixFunctionsCanProduceSixThousandCells" classname="com.example.calcstudiopro.functions.table.FunctionValueTableCalculatorTest" time="0.015" />
+    <testcase name="invalidPrecisionAndInvalidGenerationAreReturnedAsBusinessErrors" classname="com.example.calcstudiopro.functions.table.FunctionValueTableCalculatorTest" time="0.001" />
+    <testcase name="angleModeAndSharedParametersComeFromTheCurrentStudy" classname="com.example.calcstudiopro.functions.table.FunctionValueTableCalculatorTest" time="0.001" />
+    <testcase name="noSelectedFunctionsProducesOnlyAbscissasAndNoEvaluations" classname="com.example.calcstudiopro.functions.table.FunctionValueTableCalculatorTest" time="0.002" />
+    <testcase name="selectedHiddenFunctionIsEvaluatedUsingValidatedExpressionAndStableColor" classname="com.example.calcstudiopro.functions.table.FunctionValueTableCalculatorTest" time="0.004" />
+    <testcase name="sixRepresentativeFunctionProfilesCompleteOneThousandRowsAndMeasureJvmStages" classname="com.example.calcstudiopro.functions.table.FunctionValueTableCalculatorTest" time="0.669" />
+    <testcase name="domainErrorsAndNumericNonFiniteResultsRemainDistinct" classname="com.example.calcstudiopro.functions.table.FunctionValueTableCalculatorTest" time="0.003" />
+    <testcase name="emptySelectedSlotIsRejectedAndNeverEvaluated" classname="com.example.calcstudiopro.functions.table.FunctionValueTableCalculatorTest" time="0.002" />
+    <testcase name="selectedFunctionsAreAlwaysReturnedInStableSlotOrder" classname="com.example.calcstudiopro.functions.table.FunctionValueTableCalculatorTest" time="0.001" />
+    <system-out><![CDATA[F3.4 JVM_LOAD rows=1000 functions=6 cells=6000 generationNanos=98900 calculationNanos=42578100 formattingNanos=373350500 clipboardNanos=215118900 clipboardChars=74808
+]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.functions.table.FunctionValueTablePresentationTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:49.248Z" time="0.003">
+    <properties />
+    <testcase name="formatsAllTypedCellStatesWithoutChangingValues" classname="com.example.calcstudiopro.functions.table.FunctionValueTablePresentationTest" time="0.0" />
+    <testcase name="copiesRowsAsTabSeparatedTextInStableSlotAndAbscissaOrder" classname="com.example.calcstudiopro.functions.table.FunctionValueTablePresentationTest" time="0.001" />
+    <testcase name="formatsFrenchDecimalsAndAvoidsNegativeZero" classname="com.example.calcstudiopro.functions.table.FunctionValueTablePresentationTest" time="0.001" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.geometry.GeometrySolverTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:49.256Z" time="0.074">
+    <properties />
+    <testcase name="arc sector accepts signed angles and keeps measures positive" classname="com.example.calcstudiopro.geometry.GeometrySolverTest" time="0.042" />
+    <testcase name="right triangle always enforces the right angle and hypotenuse" classname="com.example.calcstudiopro.geometry.GeometrySolverTest" time="0.005" />
+    <testcase name="circle complete arc sector and segment forward inverse" classname="com.example.calcstudiopro.geometry.GeometrySolverTest" time="0.002" />
+    <testcase name="triangle constrained types supplementary data and angle units" classname="com.example.calcstudiopro.geometry.GeometrySolverTest" time="0.001" />
+    <testcase name="isosceles base participates as an editable independent side" classname="com.example.calcstudiopro.geometry.GeometrySolverTest" time="0.001" />
+    <testcase name="triangle SSS SAS ASA AAS and SSA cardinality" classname="com.example.calcstudiopro.geometry.GeometrySolverTest" time="0.004" />
+    <testcase name="parallelogram families and constraints" classname="com.example.calcstudiopro.geometry.GeometrySolverTest" time="0.005" />
+    <testcase name="parallelogram angle units give equivalent geometry" classname="com.example.calcstudiopro.geometry.GeometrySolverTest" time="0.014" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.geometry.GeometryViewModelTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:49.333Z" time="0.052">
+    <properties />
+    <testcase name="results appear only after explicit calculation" classname="com.example.calcstudiopro.geometry.GeometryViewModelTest" time="0.032" />
+    <testcase name="isosceles base edits invalidate and replace the previous solution" classname="com.example.calcstudiopro.geometry.GeometryViewModelTest" time="0.008" />
+    <testcase name="angle unit switch preserves the measured angle and clears output" classname="com.example.calcstudiopro.geometry.GeometryViewModelTest" time="0.0" />
+    <testcase name="rhombus perimeter alone returns partial sides and is not saveable" classname="com.example.calcstudiopro.geometry.GeometryViewModelTest" time="0.001" />
+    <testcase name="special triangle defaults preserve imposed fields and inverse entry" classname="com.example.calcstudiopro.geometry.GeometryViewModelTest" time="0.001" />
+    <testcase name="edits invalidate results and preserve entered values" classname="com.example.calcstudiopro.geometry.GeometryViewModelTest" time="0.005" />
+    <testcase name="square defaults leave diagonal inputs blank and imposed" classname="com.example.calcstudiopro.geometry.GeometryViewModelTest" time="0.001" />
+    <testcase name="figure and type changes reset prior solutions" classname="com.example.calcstudiopro.geometry.GeometryViewModelTest" time="0.001" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.geometry.TriangleEngineTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:49.440Z" time="0.127">
+    <properties />
+    <testcase name="567 measurements and coordinates" classname="com.example.calcstudiopro.geometry.TriangleEngineTest" time="0.001" />
+    <testcase name="equilateral and right isosceles" classname="com.example.calcstudiopro.geometry.TriangleEngineTest" time="0.0" />
+    <testcase name="invalid and extreme triangles" classname="com.example.calcstudiopro.geometry.TriangleEngineTest" time="0.126" />
+    <testcase name="345 right triangle" classname="com.example.calcstudiopro.geometry.TriangleEngineTest" time="0.0" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.history.domain.CalculatorHistoryValueTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:49.571Z" time="0.004">
+    <properties />
+    <testcase name="canonicalValueReusesTheCalculatedDoubleWithoutUsingRoundedDisplayText" classname="com.example.calcstudiopro.history.domain.CalculatorHistoryValueTest" time="0.002" />
+    <testcase name="refusesUnknownTypesMalformedValuesAndNonCanonicalValues" classname="com.example.calcstudiopro.history.domain.CalculatorHistoryValueTest" time="0.001" />
+    <testcase name="acceptsFiniteValuesWhenCalculatorEvaluationRoundTripsExactly" classname="com.example.calcstudiopro.history.domain.CalculatorHistoryValueTest" time="0.001" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.history.domain.HistoryStructuredDataCodecTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:49.577Z" time="0.007">
+    <properties />
+    <testcase name="oldAndCorruptedPayloadsAreIgnoredWithoutThrowing" classname="com.example.calcstudiopro.history.domain.HistoryStructuredDataCodecTest" time="0.002" />
+    <testcase name="payloadRoundTripsInputsResultsAndFullDetailsWithoutLosingNumbers" classname="com.example.calcstudiopro.history.domain.HistoryStructuredDataCodecTest" time="0.002" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.personal.PersonalFunctionEngineTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:49.610Z" time="0.029">
+    <properties />
+    <testcase name="isolatedParametersMemoriesAndAngles" classname="com.example.calcstudiopro.personal.PersonalFunctionEngineTest" time="0.006" />
+    <testcase name="insertionAndContextualSignatures" classname="com.example.calcstudiopro.personal.PersonalFunctionEngineTest" time="0.004" />
+    <testcase name="draftTestDoesNotModifyLibraryOrMemories" classname="com.example.calcstudiopro.personal.PersonalFunctionEngineTest" time="0.005" />
+    <testcase name="errorsAndCycles" classname="com.example.calcstudiopro.personal.PersonalFunctionEngineTest" time="0.005" />
+    <testcase name="dependencyAnalysisAndSafeRename" classname="com.example.calcstudiopro.personal.PersonalFunctionEngineTest" time="0.007" />
+    <testcase name="referenceValuesAndPrecedence" classname="com.example.calcstudiopro.personal.PersonalFunctionEngineTest" time="0.001" />
+    <testcase name="commentsAndWhitespaceAreParsedWithoutChangingSource" classname="com.example.calcstudiopro.personal.PersonalFunctionEngineTest" time="0.001" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.personal.PersonalFunctionsTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:49.642Z" time="0.098">
+    <properties />
+    <testcase name="importKeepsExistingAndReportsConflictsAndInvalidEntries" classname="com.example.calcstudiopro.personal.PersonalFunctionsTest" time="0.027" />
+    <testcase name="definitionsAreFreeTextAndRoundTripExactly" classname="com.example.calcstudiopro.personal.PersonalFunctionsTest" time="0.024" />
+    <testcase name="renameDuplicateAndDeletePreserveIdentityAndIndependence" classname="com.example.calcstudiopro.personal.PersonalFunctionsTest" time="0.004" />
+    <testcase name="identityIsCaseSensitiveAndReservedNamesAreRejected" classname="com.example.calcstudiopro.personal.PersonalFunctionsTest" time="0.006" />
+    <testcase name="importedIdCollisionDoesNotReplaceAnExistingFunction" classname="com.example.calcstudiopro.personal.PersonalFunctionsTest" time="0.002" />
+    <testcase name="searchMatchesNameAndDescriptionAndSorts" classname="com.example.calcstudiopro.personal.PersonalFunctionsTest" time="0.007" />
+    <testcase name="invalidFilesAndCorruptStorageNeverReplaceExistingData" classname="com.example.calcstudiopro.personal.PersonalFunctionsTest" time="0.025" />
+    <testcase name="zeroAndMultipleParametersKeepTheirOrder" classname="com.example.calcstudiopro.personal.PersonalFunctionsTest" time="0.001" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.ProgrammerResultFormatterTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:33.007Z" time="0.003">
+    <properties />
+    <testcase name="groupsProgrammerResultsIntoBlocksOfFourWithoutChangingDecimalDisplay" classname="com.example.calcstudiopro.ProgrammerResultFormatterTest" time="0.0" />
+    <testcase name="formatsNegativeValuesAsSixtyFourBitTwoComplement" classname="com.example.calcstudiopro.ProgrammerResultFormatterTest" time="0.001" />
+    <testcase name="formatsValuesInEveryBase" classname="com.example.calcstudiopro.ProgrammerResultFormatterTest" time="0.0" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.ResultFormatterTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:33.018Z" time="0.008">
+    <properties />
+    <testcase name="formatsNegativeResultInScientificNotation" classname="com.example.calcstudiopro.ResultFormatterTest" time="0.002" />
+    <testcase name="formatsThresholdInScientificNotation" classname="com.example.calcstudiopro.ResultFormatterTest" time="0.002" />
+    <testcase name="formatsScientificResultsWithExponentsInMultiplesOfThree" classname="com.example.calcstudiopro.ResultFormatterTest" time="0.002" />
+    <testcase name="keepsDecimalFormattingBelowThreshold" classname="com.example.calcstudiopro.ResultFormatterTest" time="0.001" />
+    <testcase name="formatsNegativeThresholdInScientificNotation" classname="com.example.calcstudiopro.ResultFormatterTest" time="0.001" />
+    <testcase name="formatsPositiveFractionalMantissa" classname="com.example.calcstudiopro.ResultFormatterTest" time="0.0" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.settings.ContinuedFractionSettingsTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:49.743Z" time="0.009">
+    <properties />
+    <testcase name="defaultsAreCentralizedAndExpected" classname="com.example.calcstudiopro.settings.ContinuedFractionSettingsTest" time="0.0" />
+    <testcase name="calculatorPreferencesDefaultToDegreesAndStandardNotation" classname="com.example.calcstudiopro.settings.ContinuedFractionSettingsTest" time="0.006" />
+    <testcase name="acceptsValidNumericSettings" classname="com.example.calcstudiopro.settings.ContinuedFractionSettingsTest" time="0.002" />
+    <testcase name="rejectsInvalidNumericSettings" classname="com.example.calcstudiopro.settings.ContinuedFractionSettingsTest" time="0.0" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.statistics.graph.GraphDomainTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:50.382Z" time="0.035">
+    <properties />
+    <testcase name="dataAndScreenTransformsRoundTripAcrossNormalAndExtremeRanges" classname="com.example.calcstudiopro.statistics.graph.GraphDomainTest" time="0.001" />
+    <testcase name="ticksStayFiniteOrderedReadableAndBoundedForExtremeScales" classname="com.example.calcstudiopro.statistics.graph.GraphDomainTest" time="0.002" />
+    <testcase name="lineSegmentsBreakOnExplicitDiscontinuitiesAndNonFinitePoints" classname="com.example.calcstudiopro.statistics.graph.GraphDomainTest" time="0.002" />
+    <testcase name="ticksUseReadableNiceStepsAndHistogramSpecificFormats" classname="com.example.calcstudiopro.statistics.graph.GraphDomainTest" time="0.019" />
+    <testcase name="autoFitPadsConstantAxesAndIgnoresNonFiniteObservations" classname="com.example.calcstudiopro.statistics.graph.GraphDomainTest" time="0.005" />
+    <testcase name="zoomKeepsFocalPointFixedAndPanFollowsTheFinger" classname="com.example.calcstudiopro.statistics.graph.GraphDomainTest" time="0.0" />
+    <testcase name="touchDetectionRetainsSuperimposedAndNearbyObservationsInDistanceOrder" classname="com.example.calcstudiopro.statistics.graph.GraphDomainTest" time="0.006" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.statistics.graph.GraphShapeTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:50.420Z" time="0.004">
+    <properties />
+    <testcase name="boxPlotSegmentsCanBeSelectedAlongTheirLength" classname="com.example.calcstudiopro.statistics.graph.GraphShapeTest" time="0.002" />
+    <testcase name="histogramBarsAffectAutoFrameAndCanBeSelectedFromTheirInterior" classname="com.example.calcstudiopro.statistics.graph.GraphShapeTest" time="0.002" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.statistics.graph.HistogramStatisticsTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:50.427Z" time="0.028">
+    <properties />
+    <testcase name="manualClassLimitIsOneHundredAndNeverExceedsObservationCount" classname="com.example.calcstudiopro.statistics.graph.HistogramStatisticsTest" time="0.025" />
+    <testcase name="manualCountsAreCappedAndPercentagesSumToOneHundred" classname="com.example.calcstudiopro.statistics.graph.HistogramStatisticsTest" time="0.001" />
+    <testcase name="emptyAndNonFiniteValuesAreReportedWithoutLosingFiniteCounts" classname="com.example.calcstudiopro.statistics.graph.HistogramStatisticsTest" time="0.0" />
+    <testcase name="halfOpenBoundariesSendExactEdgeValuesToTheFollowingClass" classname="com.example.calcstudiopro.statistics.graph.HistogramStatisticsTest" time="0.0" />
+    <testcase name="automaticModeAndManualModeHandleConstantAndExtremeValues" classname="com.example.calcstudiopro.statistics.graph.HistogramStatisticsTest" time="0.0" />
+    <testcase name="sturgesRuleProducesAtLeastOneClass" classname="com.example.calcstudiopro.statistics.graph.HistogramStatisticsTest" time="0.0" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.statistics.graph.Statistics1DGraphFactoryTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:50.457Z" time="0.041">
+    <properties />
+    <testcase name="tenThousandObservationsProduceBoundedClassesAndTukeyData" classname="com.example.calcstudiopro.statistics.graph.Statistics1DGraphFactoryTest" time="0.039" />
+    <testcase name="duplicateOutliersRemainSeparatePointsWithDistinctVisualOffsets" classname="com.example.calcstudiopro.statistics.graph.Statistics1DGraphFactoryTest" time="0.001" />
+    <testcase name="histogramFactoryKeepsClassBoundsAndSelectionDetails" classname="com.example.calcstudiopro.statistics.graph.Statistics1DGraphFactoryTest" time="0.0" />
+    <testcase name="constantSingletonProducesAVisibleNonZeroBoxAndCanBeFramed" classname="com.example.calcstudiopro.statistics.graph.Statistics1DGraphFactoryTest" time="0.0" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.statistics.graph.StatisticsGraphFactoryTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:50.503Z" time="0.166">
+    <properties />
+    <testcase name="tenThousandCouplesRemainDistinctAndCurveSamplingStaysBounded" classname="com.example.calcstudiopro.statistics.graph.StatisticsGraphFactoryTest" time="0.141" />
+    <testcase name="constantAxesAndExtremeFiniteValuesKeepEveryObservationPlottable" classname="com.example.calcstudiopro.statistics.graph.StatisticsGraphFactoryTest" time="0.001" />
+    <testcase name="allEightExistingModelsProduceCurvesOnlyWithinObservedXRange" classname="com.example.calcstudiopro.statistics.graph.StatisticsGraphFactoryTest" time="0.014" />
+    <testcase name="invalidResidualEntriesAreExcludedAndReported" classname="com.example.calcstudiopro.statistics.graph.StatisticsGraphFactoryTest" time="0.004" />
+    <testcase name="invalidCurvePredictionsBreakPathsInsteadOfBridgingGaps" classname="com.example.calcstudiopro.statistics.graph.StatisticsGraphFactoryTest" time="0.003" />
+    <testcase name="unavailableModelLeavesDuplicateObservationsVisibleWithReasonAndMultiplicity" classname="com.example.calcstudiopro.statistics.graph.StatisticsGraphFactoryTest" time="0.001" />
+    <testcase name="fullFitResidualsPreserveDuplicatesIncludeZeroReferenceAndExactDetails" classname="com.example.calcstudiopro.statistics.graph.StatisticsGraphFactoryTest" time="0.001" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.statistics.graph.TukeyStatisticsTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:50.672Z" time="0.009">
+    <properties />
+    <testcase name="extremeFiniteValuesKeepFiniteWhiskersEvenWhenIqrOverflows" classname="com.example.calcstudiopro.statistics.graph.TukeyStatisticsTest" time="0.0" />
+    <testcase name="emptyValuesAreExplainedAndNonFiniteValuesAreIgnored" classname="com.example.calcstudiopro.statistics.graph.TukeyStatisticsTest" time="0.0" />
+    <testcase name="whiskersStopAtTheExtremeInlierAndOutliersRemainSeparate" classname="com.example.calcstudiopro.statistics.graph.TukeyStatisticsTest" time="0.001" />
+    <testcase name="identicalOutliersKeepTheirMultiplicity" classname="com.example.calcstudiopro.statistics.graph.TukeyStatisticsTest" time="0.0" />
+    <testcase name="quartilesUseExactlyTheExistingStatisticsOneDConvention" classname="com.example.calcstudiopro.statistics.graph.TukeyStatisticsTest" time="0.0" />
+    <testcase name="smallSamplesAndConstantSeriesRemainDefinedWithExistingQuartiles" classname="com.example.calcstudiopro.statistics.graph.TukeyStatisticsTest" time="0.005" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.statistics.Statistics2DEngineTest" tests="11" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:49.765Z" time="0.373">
+    <properties />
+    <testcase name="recommendationsWarnBelowTenObservationsButKeepTheirSelection" classname="com.example.calcstudiopro.statistics.Statistics2DEngineTest" time="0.283" />
+    <testcase name="linearPolynomialAndDomainRules" classname="com.example.calcstudiopro.statistics.Statistics2DEngineTest" time="0.002" />
+    <testcase name="adjustedRSquaredDistinguishesConstantYFromInsufficientSampleSize" classname="com.example.calcstudiopro.statistics.Statistics2DEngineTest" time="0.016" />
+    <testcase name="correlationsAndCovarianceHandleTiesAndDegeneracy" classname="com.example.calcstudiopro.statistics.Statistics2DEngineTest" time="0.016" />
+    <testcase name="nonlinearModelsFitOnOriginalYAndLoocvIsConditional" classname="com.example.calcstudiopro.statistics.Statistics2DEngineTest" time="0.01" />
+    <testcase name="recommendationHandlesNearZeroScoresInYScaleAndUnreliableCandidates" classname="com.example.calcstudiopro.statistics.Statistics2DEngineTest" time="0.01" />
+    <testcase name="displayedCoefficientsUseTheSameBasisAsEachOfTheEightEquations" classname="com.example.calcstudiopro.statistics.Statistics2DEngineTest" time="0.006" />
+    <testcase name="exactExponentialAndPowerDatasetsHaveReliableRecommendations" classname="com.example.calcstudiopro.statistics.Statistics2DEngineTest" time="0.024" />
+    <testcase name="recommendationUsesFivePercentBandThenFewerParametersAndCvTieBreak" classname="com.example.calcstudiopro.statistics.Statistics2DEngineTest" time="0.0" />
+    <testcase name="invalidDomainsInsufficientDistinctXAndNonFiniteValuesAreUnavailable" classname="com.example.calcstudiopro.statistics.Statistics2DEngineTest" time="0.001" />
+    <testcase name="allPolynomialDegreesAndLogPowerFamiliesHaveReferenceFits" classname="com.example.calcstudiopro.statistics.Statistics2DEngineTest" time="0.003" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.statistics.StatisticsEngineTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:50.142Z" time="0.044">
+    <properties />
+    <testcase name="frequencyAndIndividualRepresentationsAreEquivalent" classname="com.example.calcstudiopro.statistics.StatisticsEngineTest" time="0.003" />
+    <testcase name="extremesSizeAndFormatting" classname="com.example.calcstudiopro.statistics.StatisticsEngineTest" time="0.025" />
+    <testcase name="referenceSeriesAndPopulationDeviation" classname="com.example.calcstudiopro.statistics.StatisticsEngineTest" time="0.001" />
+    <testcase name="parsingAndInvalidInputs" classname="com.example.calcstudiopro.statistics.StatisticsEngineTest" time="0.006" />
+    <testcase name="advancedOneDimensionalIndicatorsAndType7Quantiles" classname="com.example.calcstudiopro.statistics.StatisticsEngineTest" time="0.008" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.statistics.StatisticsInputParserTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:50.200Z" time="0.023">
+    <properties />
+    <testcase name="sessionDataCodecRoundTripsBothDimensionsAndRejectsCorruption" classname="com.example.calcstudiopro.statistics.StatisticsInputParserTest" time="0.015" />
+    <testcase name="parsesFrenchDecimalListsWithoutTreatingCommaAsSeparator" classname="com.example.calcstudiopro.statistics.StatisticsInputParserTest" time="0.005" />
+    <testcase name="parsesGroupedCountsAsPositiveIntegersOnly" classname="com.example.calcstudiopro.statistics.StatisticsInputParserTest" time="0.001" />
+    <testcase name="parsesSpreadsheetPairsAndReportsInvalidRows" classname="com.example.calcstudiopro.statistics.StatisticsInputParserTest" time="0.0" />
+    <testcase name="parsesSlashSeparatedInlinePairsIncludingFrenchDecimals" classname="com.example.calcstudiopro.statistics.StatisticsInputParserTest" time="0.001" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+  <testsuite name="com.example.calcstudiopro.statistics.StatisticsViewModelTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-18T21:24:50.225Z" time="0.154">
+    <properties />
+    <testcase name="editInvalidatesAndSaveIsExplicit" classname="com.example.calcstudiopro.statistics.StatisticsViewModelTest" time="0.028" />
+    <testcase name="clearCurrentDataKeepsEditorAndPersistsOnlyTheActiveDimension" classname="com.example.calcstudiopro.statistics.StatisticsViewModelTest" time="0.052" />
+    <testcase name="comparisonAndRecommendationRefreshWhenTwoDDatasetIsReplaced" classname="com.example.calcstudiopro.statistics.StatisticsViewModelTest" time="0.045" />
+    <testcase name="savingCurrentOneDAndTwoDResultsCreatesImmutableStructuredSnapshots" classname="com.example.calcstudiopro.statistics.StatisticsViewModelTest" time="0.014" />
+    <testcase name="groupedEditorPreservesDistributionAndOneDTwoDSessionsStaySeparate" classname="com.example.calcstudiopro.statistics.StatisticsViewModelTest" time="0.015" />
+    <system-out><![CDATA[]]></system-out>
+    <system-err><![CDATA[]]></system-err>
+  </testsuite>
+</testsuites>

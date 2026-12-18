@@ -52,9 +52,7 @@ class FunctionGraphAnalysisOverlayCanvasTest {
 
         val canvas = composeRule.onNodeWithTag("overlay-canvas")
         canvas.assertIsDisplayed()
-        composeRule.runOnIdle {
-            val description = canvas.fetchSemanticsNode().config[SemanticsProperties.ContentDescription].joinToString(" ")
-            assertTrue(description.contains("Résultats d’analyse affichés : roots : 1 point(s)"))
-        }
+        val description = canvas.fetchSemanticsNode().config[SemanticsProperties.ContentDescription].joinToString(" ")
+        assertTrue(description.contains("Résultats d’analyse affichés : roots : 1 point(s)"))
     }
 }
