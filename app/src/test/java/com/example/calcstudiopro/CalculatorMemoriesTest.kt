@@ -7,6 +7,19 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CalculatorMemoriesTest {
+    @Test fun legacyIndentedXmlStringIsReadAndCanonicalized() {
+        val original = CalculatorMemories().store('a', CalculatorValue.Decimal(1.0 / 3.0))
+            .store('x', CalculatorValue.Integer(-42)).withAns(CalculatorValue.Decimal(2.0))
+        val canonical = CalculatorMemoryCodec.encode(original)
+        val legacy = canonical.replace("\n", "\r\n") + "\r\n    "
+        assertEquals(original, CalculatorMemoryCodec.decode(legacy))
+        assertEquals(canonical, CalculatorMemoryCodec.encode(CalculatorMemoryCodec.decode(legacy)))
+        assertFalse(canonical.endsWith("\n"))
+        assertThrows(IllegalArgumentException::class.java) {
+            CalculatorMemoryCodec.decode(canonical + "\ninvalid")
+        }
+    }
+
     @Test fun permanentAndAllOptionalMemories() {
         var state = CalculatorMemories()
         assertEquals(listOf('x', 'y', 'z'), state.letters)

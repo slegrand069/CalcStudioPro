@@ -41,14 +41,14 @@ private fun CalculatorValue.isValid(): Boolean = this !is CalculatorValue.Decima
 
 /** Storage uses integer digits and the raw IEEE 754 bits of decimal values. */
 internal object CalculatorMemoryCodec {
-    fun encode(state: CalculatorMemories): String = buildString {
-        append("1\n")
-        state.letters.forEach { append(it).append('=').append(encodeValue(state.values.getValue(it))).append('\n') }
-        state.ans?.let { append("ans=").append(encodeValue(it)).append('\n') }
-    }
+    fun encode(state: CalculatorMemories): String = buildList {
+        add("1")
+        state.letters.forEach { add("$it=${encodeValue(state.values.getValue(it))}") }
+        state.ans?.let { add("ans=${encodeValue(it)}") }
+    }.joinToString("\n")
 
     fun decode(text: String): CalculatorMemories {
-        val lines = text.lineSequence().filter { it.isNotEmpty() }.iterator()
+        val lines = text.lineSequence().map(String::trim).filter(String::isNotEmpty).iterator()
         require(lines.hasNext() && lines.next() == "1") { "Version des mémoires inconnue" }
         var state = CalculatorMemories()
         val seen = mutableSetOf<String>()
@@ -84,8 +84,13 @@ internal interface CalculatorMemoryStore {
 
 internal class PreferencesCalculatorMemoryStore(context: Context) : CalculatorMemoryStore {
     private val preferences = context.applicationContext.getSharedPreferences("calculator_memories", Context.MODE_PRIVATE)
-    override fun load(): CalculatorMemories = preferences.getString("state", null)
-        ?.let(CalculatorMemoryCodec::decode) ?: CalculatorMemories()
+    override fun load(): CalculatorMemories {
+        val saved = preferences.getString("state", null) ?: return CalculatorMemories()
+        val state = CalculatorMemoryCodec.decode(saved)
+        val canonical = CalculatorMemoryCodec.encode(state)
+        if (saved != canonical) preferences.edit().putString("state", canonical).apply()
+        return state
+    }
 
     override fun save(state: CalculatorMemories) {
         preferences.edit().putString("state", CalculatorMemoryCodec.encode(state)).apply()

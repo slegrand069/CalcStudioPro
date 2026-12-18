@@ -7,6 +7,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -37,6 +40,12 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -329,13 +338,13 @@ private fun CalculatorIndicator(
     label: String,
     tag: String,
     enabled: Boolean = true,
+    indicatorWidth: Dp = 44.dp,
     onClick: () -> Unit
 ) {
     val primary = MaterialTheme.colorScheme.primary
-    val width = with(androidx.compose.ui.platform.LocalDensity.current) { 30.sp.toDp() } + 12.dp
     Box(
         modifier = Modifier
-            .width(width.coerceAtLeast(44.dp))
+            .width(indicatorWidth)
             .height(44.dp)
             .clickable(enabled = enabled, onClick = onClick)
             .testTag(tag),
@@ -354,6 +363,25 @@ private fun CalculatorIndicator(
                 color = if (enabled) primary else primary.copy(alpha = 0.48f),
                 maxLines = 1
             )
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun CursorArrow(left: Boolean, enabled: Boolean, move: () -> Unit, jump: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        Modifier.width(44.dp).height(44.dp)
+            .combinedClickable(enabled = enabled, onClick = move, onLongClick = jump)
+            .testTag(if (left) "calculator-cursor-left" else "calculator-cursor-right"),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(Modifier.fillMaxWidth().background(
+            colors.primary.copy(alpha = if (enabled) 0.12f else 0.04f), RoundedCornerShape(4.dp)
+        ).padding(vertical = 2.dp), contentAlignment = Alignment.Center) {
+            Text(if (left) "◀" else "▶", fontSize = 12.sp,
+                color = colors.primary.copy(alpha = if (enabled) 1f else 0.35f))
         }
     }
 }
@@ -380,6 +408,7 @@ internal fun CalculatorScreen(
     val programmerEngine = remember { ProgrammerCalculatorEngine() }
     val continuedFractionApproximator = remember { ContinuedFractionApproximator() }
     var expression by rememberSaveable { mutableStateOf("") }
+    var cursor by rememberSaveable { mutableIntStateOf(expression.length) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var numberBase by remember { mutableStateOf(NumberBase.DEC) }
     var completedDecimalResult by remember { mutableStateOf<Double?>(null) }
@@ -423,6 +452,7 @@ internal fun CalculatorScreen(
     LaunchedEffect(recalledInput?.id) {
         val request = recalledInput ?: return@LaunchedEffect
         expression = request.expression
+        cursor = expression.length
         errorMessage = null
         completedDecimalResult = null
         completedIntegerResult = null
@@ -468,6 +498,7 @@ internal fun CalculatorScreen(
         if (validatedPairExpression == expression) validateAns(CalculatorValue.Integer(value))
         validatedPairExpression = null
         expression = input
+        cursor = expression.length
         frozenPair = null
         pairCommitted = false
         retainedCalculation = null
@@ -519,6 +550,7 @@ internal fun CalculatorScreen(
             frozenPair = pairResult
             pairCommitted = true
             numberBase = nextBase
+            cursor = expression.length
             errorMessage = null
             return
         }
@@ -533,6 +565,7 @@ internal fun CalculatorScreen(
         retainedCalculation = calculation
         numberBase = nextBase
         expression = calculation?.expressionIn(nextBase, angleUnit) ?: ""
+        cursor = expression.length
         integerResultOverride = null
         decimalResultOverride = null
         completedIntegerResult = null
@@ -594,6 +627,11 @@ internal fun CalculatorScreen(
         } else currentDisplayedIntegerResult()?.let { CalculatorValue.Integer(it) }
     }
 
+    fun startsOperand(value: String): Boolean = value.firstOrNull()?.let {
+        numberBase.accepts(it.uppercaseChar()) || it in listOf('(', 'π') ||
+            (numberBase == NumberBase.DEC && it == 'e')
+    } == true
+
     fun insertStoredValue(value: CalculatorValue): Boolean {
         val token = memoryInsertion(value, numberBase)
         if (token == null) {
@@ -603,6 +641,7 @@ internal fun CalculatorScreen(
         if (retainedCalculation != null || completedDecimalResult != null ||
             completedIntegerResult != null || pairCommitted) {
             expression = ""
+            cursor = 0
         }
         retainedCalculation = null
         frozenPair = null
@@ -615,8 +654,74 @@ internal fun CalculatorScreen(
         temporaryPresentation = null
         errorMessage = null
         isShiftActive = false
-        appendExpressionToken(token)
+        val prefix = expression.substring(0, cursor.coerceIn(0, expression.length))
+        val suffix = expression.substring(cursor.coerceIn(0, expression.length))
+        val insertion = (if (endsWithOperand(prefix)) "×" else "") + token +
+            (if (startsOperand(suffix)) "×" else "")
+        val edited = ExpressionCursor(expression, cursor).insert(insertion)
+        expression = edited.text
+        cursor = edited.offset - if (startsOperand(suffix)) 1 else 0
         return true
+    }
+
+    /** Resume editing without validating or changing the stored ANS. */
+    fun prepareCursorEditing(): Boolean {
+        if (frozenPair != null && pairSourceBase != numberBase) {
+            val converted = runCatching {
+                com.example.calcstudiopro.domain.ProgrammerExpressionConverter()
+                    .convertExact(expression, pairSourceBase, numberBase)
+            }.getOrNull()
+            val same = converted?.let {
+                runCatching { EuclideanDivision.evaluate(it, numberBase, angleUnit) == frozenPair }.getOrDefault(false)
+            } == true
+            if (!same || converted == null) {
+                errorMessage = "Expression incompatible avec cette base"
+                return false
+            }
+            val convertedPrefix = runCatching {
+                com.example.calcstudiopro.domain.ProgrammerExpressionConverter()
+                    .convertExact(expression.take(cursor.coerceIn(0, expression.length)), pairSourceBase, numberBase)
+            }.getOrNull()
+            expression = converted
+            cursor = ExpressionCursor(converted, convertedPrefix?.length ?: converted.length)
+                .let { it.at(it.offset).offset }
+        } else if (retainedCalculation != null && expression.isEmpty()) {
+            val converted = continuationExpression(retainedCalculation!!.value, numberBase)
+            if (converted == null) {
+                errorMessage = "Expression incompatible avec cette base"
+                return false
+            }
+            expression = converted
+            cursor = converted.length
+        }
+        retainedCalculation = null
+        frozenPair = null
+        pairCommitted = false
+        completedDecimalResult = null
+        completedIntegerResult = null
+        decimalResultOverride = null
+        integerResultOverride = null
+        temporaryPresentation = null
+        errorMessage = null
+        return true
+    }
+
+    fun moveCursor(target: Int? = null, direction: Int = 0, toEnd: Boolean = false) {
+        val mappedTarget = if (target != null && frozenPair != null && pairSourceBase != numberBase) {
+            runCatching {
+                com.example.calcstudiopro.domain.ProgrammerExpressionConverter()
+                    .convertExact(expression.take(target.coerceIn(0, expression.length)), pairSourceBase, numberBase).length
+            }.getOrNull()
+        } else target
+        if (!prepareCursorEditing()) return
+        val editor = ExpressionCursor(expression, cursor).let { it.at(it.offset) }
+        cursor = when {
+            direction < 0 && toEnd -> editor.start().offset
+            direction > 0 && toEnd -> editor.end().offset
+            direction < 0 -> editor.left().offset
+            direction > 0 -> editor.right().offset
+            else -> editor.at(mappedTarget ?: cursor).offset
+        }
     }
 
     fun canInsertPowArgumentSeparator(value: String): Boolean {
@@ -646,7 +751,7 @@ internal fun CalculatorScreen(
             !activeFunction.hasSeparator && endsWithOperand(value)
     }
 
-    fun onKey(rawKey: String) {
+    fun onKeyAtEnd(rawKey: String) {
         if (rawKey == "FUNC") return
         if (rawKey == "STO/RCL" || rawKey == "CLM") {
             panel = when {
@@ -1053,6 +1158,53 @@ internal fun CalculatorScreen(
     }
 
 
+    fun onKey(key: String) {
+        if (key == "AC") {
+            onKeyAtEnd(key)
+            cursor = 0
+            return
+        }
+        if (key == "⌫") {
+            if (!prepareCursorEditing()) return
+            val edited = ExpressionCursor(expression, cursor).backspace()
+            if (edited.text != expression) validatedPairExpression = null
+            expression = edited.text
+            cursor = edited.offset
+            return
+        }
+        if (key in setOf("Shift", "MODE", "STO/RCL", "CLM", "FUNC", "=", "LSh", "RSh")) {
+            val before = expression
+            onKeyAtEnd(key)
+            if (expression != before ||
+                (key == "=" && (pairCommitted || completedDecimalResult != null || completedIntegerResult != null))) {
+                cursor = expression.length
+            }
+            return
+        }
+        cursor = ExpressionCursor(expression, cursor).at(cursor).offset
+        if (cursor == expression.length) {
+            onKeyAtEnd(key)
+            cursor = expression.length
+            return
+        }
+        // The existing key rules operate on the prefix. The suffix remains untouched.
+        val suffix = expression.substring(cursor)
+        val wasShift = isShiftActive
+        expression = expression.substring(0, cursor)
+        if (key == "1/x") {
+            validatedPairExpression = null
+            appendExpressionToken("1/(")
+        } else {
+            onKeyAtEnd(key)
+        }
+        val closesOperand = key in setOf(")", "%", "π") || (key == "×" && wasShift) ||
+            (key == "x²" && !wasShift) || key == "x!"
+        val separator = if (closesOperand && startsOperand(suffix) && expression.isNotEmpty()) "×" else ""
+        val insertionEnd = expression.length
+        expression += separator + suffix
+        cursor = ExpressionCursor(expression, insertionEnd).at(insertionEnd).offset
+    }
+
     val decimalKeys = listOf(
         listOf("Shift", "STO/RCL", "CLM", "MODE"),
         listOf("AC", "ln", "Log", "FUNC"),
@@ -1143,16 +1295,19 @@ internal fun CalculatorScreen(
                     }
                 }
 
-                Row(
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                  val indicatorWidth = ((maxWidth - 44.dp * 3 - 2.dp * 6 - 6.dp) / 4)
+                      .coerceIn(30.dp, 44.dp)
+                  Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalAlignment = Alignment.CenterVertically
-                ) {
+                  ) {
                     val decimalBase = numberBase == NumberBase.DEC
                     CalculatorIndicator(
                         if (isRadians) "RAD" else "DEG",
                         "calculator-angle-toggle",
-                        enabled = decimalBase
+                        enabled = decimalBase, indicatorWidth = indicatorWidth
                     ) {
                         temporaryPresentation = null
                         isRadians = !isRadians
@@ -1161,7 +1316,7 @@ internal fun CalculatorScreen(
                     CalculatorIndicator(
                         if (isScientific) "SCI" else "NRM",
                         "calculator-number-format-toggle",
-                        enabled = decimalBase
+                        enabled = decimalBase, indicatorWidth = indicatorWidth
                     ) {
                         isScientific = !isScientific
                         onNotationChange(if (isScientific) CalculatorNotation.SCIENTIFIC else CalculatorNotation.STANDARD)
@@ -1169,7 +1324,7 @@ internal fun CalculatorScreen(
                     CalculatorIndicator(
                         if (resultPresentation == ResultPresentation.FRACTION) "FRAC" else "DEC",
                         "calculator-result-presentation-toggle",
-                        enabled = decimalBase && settingsLoaded
+                        enabled = decimalBase && settingsLoaded, indicatorWidth = indicatorWidth
                     ) {
                         temporaryPresentation = null
                         errorMessage = null
@@ -1178,11 +1333,17 @@ internal fun CalculatorScreen(
                             else ResultPresentation.FRACTION
                         )
                     }
-                    CalculatorIndicator("B${numberBase.radix}", "calculator-base-toggle", onClick = ::cycleNumberBase)
+                    CalculatorIndicator("B${numberBase.radix}", "calculator-base-toggle",
+                        indicatorWidth = indicatorWidth, onClick = ::cycleNumberBase)
                     Spacer(Modifier.weight(1f))
                     CalculatorIndicator("ANS", "calculator-ans", enabled = memories.ans != null) {
                         memories.ans?.let(::insertStoredValue)
                     }
+                    CursorArrow(true, ExpressionCursor(expression, cursor).left().offset != cursor,
+                        move = { moveCursor(direction = -1) }, jump = { moveCursor(direction = -1, toEnd = true) })
+                    CursorArrow(false, ExpressionCursor(expression, cursor).right().offset != cursor,
+                        move = { moveCursor(direction = 1) }, jump = { moveCursor(direction = 1, toEnd = true) })
+                  }
                 }
             }
 
@@ -1195,24 +1356,62 @@ internal fun CalculatorScreen(
               val displayHeight = maxHeight
               Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.End) {
                 val expressionScroll = rememberScrollState()
-                LaunchedEffect(expression, expressionScroll.maxValue) {
-                    if (expressionScroll.maxValue != Int.MAX_VALUE) {
-                        expressionScroll.scrollTo(expressionScroll.maxValue)
+                var viewportHeight by remember { mutableIntStateOf(0) }
+                val sourcePrefix = when {
+                    frozenPair != null && pairSourceBase != numberBase -> "B${pairSourceBase.radix} · "
+                    expression.isEmpty() && retainedCalculation != null -> "B${retainedCalculation!!.sourceBase.radix} · "
+                    else -> ""
+                }
+                val visibleExpression = if (expression.isEmpty() && retainedCalculation != null)
+                    sourcePrefix + retainedCalculation!!.sourceExpression else sourcePrefix + expression.ifEmpty { "0" }
+                val visualCursor = if (expression.isEmpty() && retainedCalculation != null) visibleExpression.length
+                    else (sourcePrefix.length + cursor).coerceIn(0, visibleExpression.length)
+                var layout by remember(visibleExpression) { mutableStateOf<TextLayoutResult?>(null) }
+                LaunchedEffect(layout, visualCursor, viewportHeight, expressionScroll.maxValue) {
+                    val measured = layout ?: return@LaunchedEffect
+                    if (viewportHeight <= 0 || expressionScroll.maxValue == Int.MAX_VALUE) return@LaunchedEffect
+                    val line = measured.getLineForOffset(visualCursor)
+                    val top = measured.getLineTop(line).toInt()
+                    val bottom = measured.getLineBottom(line).toInt()
+                    val scroll = expressionScroll.value
+                    val destination = when {
+                        top < scroll -> top
+                        bottom > scroll + viewportHeight -> {
+                            val first = measured.getLineForVerticalPosition((bottom - viewportHeight).toFloat().coerceAtLeast(0f))
+                            measured.getLineTop((first + 1).coerceAtMost(line)).toInt()
+                        }
+                        else -> scroll
                     }
+                    expressionScroll.scrollTo(destination.coerceIn(0, expressionScroll.maxValue))
                 }
                 Box(
                     modifier = Modifier.fillMaxWidth().weight(1f)
-                        .testTag("calculator-expression-viewport").verticalScroll(expressionScroll),
+                        .testTag("calculator-expression-viewport")
+                        .onSizeChanged { viewportHeight = it.height }
+                        .verticalScroll(expressionScroll),
                     contentAlignment = Alignment.TopEnd
                 ) {
                     Text(
-                        text = if (frozenPair != null && pairSourceBase != numberBase) {
-                            "B${pairSourceBase.radix} · $expression"
-                        } else if (expression.isEmpty() && retainedCalculation != null) {
-                            val source = retainedCalculation!!
-                            "B${source.sourceBase.radix} · ${source.sourceExpression}"
-                        } else expression.ifEmpty { "0" },
-                        modifier = Modifier.testTag("calculator-expression"),
+                        text = visibleExpression,
+                        modifier = Modifier.fillMaxWidth().testTag("calculator-expression")
+                            .pointerInput(visibleExpression, numberBase, angleUnit) {
+                                detectTapGestures { point ->
+                                    layout?.let { measured ->
+                                        moveCursor(target = (measured.getOffsetForPosition(point) - sourcePrefix.length)
+                                            .coerceIn(0, expression.length))
+                                    }
+                                }
+                            }
+                            .drawWithContent {
+                                drawContent()
+                                layout?.let { measured ->
+                                    val rect = measured.getCursorRect(visualCursor)
+                                    val x = rect.left.coerceIn(1.dp.toPx(), (size.width - 1.dp.toPx()).coerceAtLeast(1.dp.toPx()))
+                                    drawLine(colors.primary.copy(alpha = 0.25f), Offset(x, rect.top),
+                                        Offset(x, rect.bottom), 2.dp.toPx())
+                                }
+                            },
+                        onTextLayout = { layout = it },
                         style = TextStyle(
                             fontSize = 22.sp, lineHeight = 28.sp,
                             platformStyle = PlatformTextStyle(includeFontPadding = true)

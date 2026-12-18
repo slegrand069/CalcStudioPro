@@ -12,6 +12,23 @@ import org.junit.Test
 class CalculatorMemoriesUiTest {
     @get:Rule val rule = createComposeRule()
 
+    @Test fun shiftedEnterAfterLegacyMemoryLoadKeepsAnsAvailable() {
+        val store = TestCalculatorMemoryStore()
+        val initial = CalculatorMemories().store('a', CalculatorValue.Decimal(0.125))
+        store.save(CalculatorMemoryCodec.decode(CalculatorMemoryCodec.encode(initial) + "\n    "))
+        rule.setContent { CalcStudioProTheme { CalculatorScreen(memoryStore = store) } }
+        tap("key-1")
+        tap("key-+")
+        tap("key-1")
+        tap("shift-inactive")
+        tap("key-=")
+        rule.onNodeWithTag("calculator-error").assertDoesNotExist()
+        rule.runOnIdle {
+            assertEquals(CalculatorValue.Decimal(2.0), store.load().ans)
+            assertEquals(CalculatorValue.Decimal(0.125), store.load().values['a'])
+        }
+    }
+
     @Test fun storeRecallAndManageInBothThemes() {
         val store = TestCalculatorMemoryStore()
         var dark by androidx.compose.runtime.mutableStateOf(false)
