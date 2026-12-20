@@ -46,16 +46,18 @@ internal class FunctionLibrary(val functions: List<PersonalFunction> = emptyList
 internal val nativeFunctionNames = setOf(
     "sin", "cos", "tan", "asin", "acos", "atan", "ln", "log", "exp", "sqrt", "cbrt",
     "abs", "floor", "ceil", "sign", "pow", "root", "min", "max",
-    "IF", "SUM", "PROD", "ITERATE", "ACC", "AND", "OR", "NOT"
+    "IF", "SUM", "PROD", "ITERATE", "ACC", "AND", "OR", "NOT", "TRUE", "FALSE", "APPROX"
 )
+internal val logicReservedNames = setOf("TRUE", "FALSE", "AND", "OR", "NOT", "IF", "APPROX")
 private val identifier = Regex("[A-Za-z_][A-Za-z0-9_]*")
 
-internal fun validateIdentity(function: PersonalFunction) {
+internal fun validateIdentity(function: PersonalFunction, allowLegacyReserved: Boolean = false) {
     require(function.id.isNotBlank()) { "Identifiant manquant." }
     require(identifier.matches(function.name)) { "Nom invalide. Utilisez des lettres, chiffres et underscores, sans chiffre initial." }
-    require(function.name !in nativeFunctionNames) { "Ce nom est réservé à une fonction native." }
+    require(function.name !in nativeFunctionNames || allowLegacyReserved && function.name in logicReservedNames) { "Ce nom est réservé à une fonction native." }
     require(function.parameters.all(identifier::matches)) { "Un paramètre est invalide." }
     require(function.parameters.distinct().size == function.parameters.size) { "Les paramètres doivent être uniques." }
+    require(allowLegacyReserved || function.parameters.none { it in logicReservedNames }) { "Un paramètre utilise un mot réservé." }
 }
 
 internal data class ImportReport(val library: FunctionLibrary, val imported: Int, val ignored: Int, val rejected: Int)
@@ -82,14 +84,14 @@ internal object PersonalFunctionJson {
         return obj.optJSONArray("functions") ?: throw IllegalArgumentException("Liste de fonctions absente.")
     }
 
-    private fun entry(array: JSONArray, index: Int): PersonalFunction {
+    private fun entry(array: JSONArray, index: Int, allowLegacyReserved: Boolean = false): PersonalFunction {
         val obj = array.optJSONObject(index) ?: throw IllegalArgumentException("Fonction invalide.")
         fun string(key: String) = obj.opt(key) as? String ?: throw IllegalArgumentException("Champ $key invalide.")
         val params = obj.optJSONArray("parameters") ?: throw IllegalArgumentException("Paramètres invalides.")
         val f = PersonalFunction(string("id"), string("name"), (0 until params.length()).map {
             params.opt(it) as? String ?: throw IllegalArgumentException("Paramètre invalide.")
         }, string("description"), string("definition"))
-        validateIdentity(f)
+        validateIdentity(f, allowLegacyReserved)
         return f
     }
 
@@ -99,7 +101,7 @@ internal object PersonalFunctionJson {
         val names = mutableSetOf<String>()
         val functions = ArrayList<PersonalFunction>()
         repeat(entries.length()) {
-            val f = entry(entries, it)
+            val f = entry(entries, it, allowLegacyReserved = true)
             require(ids.add(f.id)) { "Identifiant de fonction en double." }
             require(names.add(f.name)) { "Nom de fonction en double." }
             functions.add(f)

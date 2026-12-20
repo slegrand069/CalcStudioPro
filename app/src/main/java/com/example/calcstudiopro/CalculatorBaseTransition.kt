@@ -22,7 +22,8 @@ internal sealed interface BaseRepresentation {
 internal data class RetainedCalculation(
     val value: CalculatorValue,
     val sourceExpression: String,
-    val sourceBase: NumberBase
+    val sourceBase: NumberBase,
+    val boolean: Boolean? = null
 )
 
 internal fun representInBase(value: CalculatorValue, base: NumberBase): BaseRepresentation {

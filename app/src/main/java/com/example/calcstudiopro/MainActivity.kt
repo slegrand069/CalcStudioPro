@@ -51,6 +51,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import com.example.calcstudiopro.domain.AngleUnit
 import com.example.calcstudiopro.domain.CalculatorEngine
+import com.example.calcstudiopro.domain.ScientificValue
 import com.example.calcstudiopro.domain.EuclideanDivision
 import com.example.calcstudiopro.domain.EuclideanComponent
 import com.example.calcstudiopro.domain.EuclideanResult
@@ -494,10 +495,11 @@ internal fun CalculatorScreen(
     val decimalEvaluation = remember(expression, personalContext, numberBase) {
         if (numberBase != NumberBase.DEC || expression.isBlank()) null
         else runCatching {
-            engine.evaluatePersonal(expression, personalContext)
+            engine.evaluatePersonalTyped(expression, personalContext)
         }.getOrNull()
     }
-    val decimalResult = decimalEvaluation?.scalar
+    val decimalResult = decimalEvaluation?.scalar?.number()
+    val booleanResult = (decimalEvaluation?.scalar as? ScientificValue.BooleanValue)?.value
     val integerResult = remember(expression, numberBase) {
         if (numberBase == NumberBase.DEC || expression.isBlank()) null
         else runCatching {
@@ -581,7 +583,7 @@ internal fun CalculatorScreen(
             } else {
                 (completedIntegerResult ?: integerResultOverride ?: integerResult)?.let { CalculatorValue.Integer(it) }
             }
-            value?.let { RetainedCalculation(it, expression, numberBase) }
+            value?.let { RetainedCalculation(it, expression, numberBase, if (numberBase == NumberBase.DEC) booleanResult else null) }
         }
         retainedCalculation = calculation
         numberBase = nextBase
@@ -1037,6 +1039,10 @@ internal fun CalculatorScreen(
             "=" -> {
                 if (isShiftActive && numberBase == NumberBase.DEC) {
                     if (!settingsLoaded) return
+                    if ((retainedCalculation?.boolean ?: booleanResult) != null) {
+                        isShiftActive = false
+                        return
+                    }
                     if (displayedFraction != null) {
                         temporaryPresentation = ResultPresentation.DECIMAL
                         isShiftActive = false
@@ -1076,10 +1082,13 @@ internal fun CalculatorScreen(
                     try {
                         if (numberBase == NumberBase.DEC) {
                             val sourceExpression = expression
-                            val validatedResult = engine.evaluatePersonal(sourceExpression, personalContext).scalar
+                            val typedResult = engine.evaluatePersonalTyped(sourceExpression, personalContext).scalar
+                            val validatedResult = typedResult.number()
                             completedDecimalResult = validatedResult
                             completedIntegerResult = null
-                            val displayResult = if (isScientific) {
+                            val displayResult = if (typedResult is ScientificValue.BooleanValue) {
+                                if (typedResult.value) "TRUE" else "FALSE"
+                            } else if (isScientific) {
                                 formatEngineeringResult(validatedResult)
                             } else {
                                 formatResult(validatedResult)
@@ -1480,7 +1489,13 @@ internal fun CalculatorScreen(
                     modifier = Modifier.fillMaxWidth().testTag("calculator-result-viewport")
                 ) {
                     val representation = retainedCalculation?.let { representInBase(it.value, numberBase) }
-                    val resultText = if (retainedCalculation?.value is CalculatorValue.Integer && numberBase == NumberBase.DEC) {
+                    val displayedBoolean = if (numberBase == NumberBase.DEC) {
+                        if (retainedCalculation != null) retainedCalculation?.boolean
+                        else if (decimalResultOverride == null) booleanResult else null
+                    } else null
+                    val resultText = if (displayedBoolean != null) {
+                        if (displayedBoolean) "TRUE" else "FALSE"
+                    } else if (retainedCalculation?.value is CalculatorValue.Integer && numberBase == NumberBase.DEC) {
                         val value = (retainedCalculation!!.value as CalculatorValue.Integer).value
                         when {
                             preferFraction -> "$value/1"

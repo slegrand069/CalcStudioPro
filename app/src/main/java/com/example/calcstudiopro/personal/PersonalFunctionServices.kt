@@ -3,6 +3,7 @@ package com.example.calcstudiopro.personal
 import com.example.calcstudiopro.CalculatorValue
 import com.example.calcstudiopro.domain.AngleUnit
 import com.example.calcstudiopro.domain.CalculatorEngine
+import com.example.calcstudiopro.domain.ScientificValue
 
 /** Contracts for FUNC02. No parser or evaluation is installed in FUNC01. */
 internal interface PersonalFunctionDependencies {
@@ -21,8 +22,9 @@ internal class ParsedFunctionDependencies(
     private val engine = CalculatorEngine()
 
     private fun calls(function: PersonalFunction): List<CalculatorEngine.CallSite>? {
+        if (function.parameters.any { it in logicReservedNames }) return null
         val calls = engine.analyzeCalls(function.definition, function.parameters, context) ?: return null
-        val native = setOf("ln", "log", "exp", "sqrt", "sin", "cos", "tan", "asin", "acos", "atan", "pow")
+        val native = setOf("ln", "log", "exp", "sqrt", "sin", "cos", "tan", "asin", "acos", "atan", "pow", "IF", "APPROX")
         return calls.takeIf { list -> list.all { it.name in native || library.findByName(it.name) != null } }
     }
 
@@ -33,7 +35,7 @@ internal class ParsedFunctionDependencies(
         library.functions.forEach { f ->
             val references = calls(f)
             if (references == null) uncertain.add(f)
-            else if (references.any { it.name == target.name } && f.id != functionId) dependents.add(f)
+            else if (target.name !in logicReservedNames && references.any { it.name == target.name } && f.id != functionId) dependents.add(f)
         }
         return DependencyAnalysis(dependents.sortedBy { it.name }, uncertain.sortedBy { it.name })
     }
@@ -47,7 +49,7 @@ internal class ParsedFunctionDependencies(
             val source = if (f.id == updated.id) updated else f
             val sites = calls(source) ?: return@map source
             val text = StringBuilder(source.definition)
-            sites.filter { it.name == old.name }.sortedByDescending { it.start }.forEach {
+            sites.filter { old.name !in logicReservedNames && it.name == old.name }.sortedByDescending { it.start }.forEach {
                 text.replace(it.start, it.end, updated.name)
             }
             source.copy(definition = text.toString())
@@ -73,7 +75,11 @@ internal interface PersonalFunctionEvaluator {
 internal class ScientificPersonalFunctionEvaluator : PersonalFunctionEvaluator {
     override suspend fun evaluate(
         function: PersonalFunction, arguments: List<Double>, context: PersonalFunctionEvaluationContext
-    ): Result<Double> = runCatching {
+    ): Result<Double> = evaluateTyped(function, arguments, context).mapCatching { it.number() }
+
+    fun evaluateTyped(
+        function: PersonalFunction, arguments: List<Double>, context: PersonalFunctionEvaluationContext
+    ): Result<ScientificValue> = runCatching {
         // The working definition shadows its saved revision by ID during a test.
         val original = (context.functions as? FunctionLibrary)?.functions?.firstOrNull { it.id == function.id }
         val overlay = object : PersonalFunctionLookup {
@@ -83,7 +89,7 @@ internal class ScientificPersonalFunctionEvaluator : PersonalFunctionEvaluator {
                 else -> context.functions.findByName(name)
             }
         }
-        CalculatorEngine().evaluatePersonal("", context.copy(functions = overlay), function, arguments).scalar
+        CalculatorEngine().evaluatePersonalTyped("", context.copy(functions = overlay), function, arguments).scalar
     }
 }
 

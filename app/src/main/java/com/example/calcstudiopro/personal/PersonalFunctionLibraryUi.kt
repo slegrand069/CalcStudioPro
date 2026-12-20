@@ -41,6 +41,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.example.calcstudiopro.domain.CalculatorEngine
+import com.example.calcstudiopro.domain.ScientificValue
 import com.example.calcstudiopro.formatResult
 
 private sealed interface Page {
@@ -156,6 +157,11 @@ internal fun PersonalFunctionLibrary(
                             Icon(Icons.Default.Close, "Effacer la recherche")
                         }
                     }
+                }
+                val conflicts = library.functions.filter { it.name in logicReservedNames || it.parameters.any(logicReservedNames::contains) }
+                if (conflicts.isNotEmpty()) {
+                    Text("Identifiants réservés à corriger dans : ${conflicts.joinToString { it.name }}.",
+                        color = colors.error, fontSize = 12.sp)
                 }
                 val results = remember(library, query) { library.search(query) }
                 Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
@@ -368,7 +374,8 @@ private fun FunctionEditor(
     val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     val toolbar: @Composable () -> Unit = {
         FunctionToolbar(category, { category = it }, draft().parameters, evaluationContext,
-            { insert(it) }, { f -> val (token, caret) = personalCallInsertion(f); insert(token, caret) }, imeVisible)
+            { insert(it, if (it == "IF(,,)" || it == "APPROX(,,)") it.indexOf('(') + 1 else it.length) },
+            { f -> val (token, caret) = personalCallInsertion(f); insert(token, caret) }, imeVisible)
     }
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -439,6 +446,7 @@ private fun FunctionToolbar(
         val tokens = when (category) {
             ToolCategory.PARAMETERS -> parameters.filter { it.isNotBlank() } + listOf("(", ")")
             ToolCategory.MATHS -> listOf("+", "−", "*", "/", "^", "(", ")", "π", "sqrt(", "ln(", "sin(", "cos(")
+            ToolCategory.LOGIC -> listOf("TRUE", "FALSE", "=", "≠", "<", ">", "≤", "≥", "∧", "∨", "¬", "IF(,,)", "APPROX(,,)")
             else -> emptyList()
         }
         if (category == ToolCategory.REFERENCES) {
@@ -477,7 +485,7 @@ private fun TestFunction(function: PersonalFunction, context: PersonalFunctionEv
     var arguments by remember(function.id, function.parameters) {
         mutableStateOf(List(function.parameters.size) { "" })
     }
-    var result by remember { mutableStateOf<Result<Double>?>(null) }
+    var result by remember { mutableStateOf<Result<ScientificValue>?>(null) }
     val scope = rememberCoroutineScope()
     var calculating by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
@@ -502,7 +510,7 @@ private fun TestFunction(function: PersonalFunction, context: PersonalFunctionEv
                         runCatching {
                             val engine = CalculatorEngine()
                             val values = inputs.map { engine.evaluatePersonal(it, context).scalar }
-                            ScientificPersonalFunctionEvaluator().evaluate(function, values, context).getOrThrow()
+                            ScientificPersonalFunctionEvaluator().evaluateTyped(function, values, context).getOrThrow()
                         }
                     }
                     calculating = false
@@ -516,7 +524,12 @@ private fun TestFunction(function: PersonalFunction, context: PersonalFunctionEv
                     if (outcome.isSuccess) colors.primaryContainer else colors.errorContainer, RoundedCornerShape(12.dp))
                     .padding(16.dp)) {
                     Text(if (outcome.isSuccess) "Résultat" else "Erreur", fontWeight = FontWeight.Bold)
-                    Text(outcome.fold({ formatResult(it) }, { it.message ?: "Erreur de calcul" }),
+                    Text(outcome.fold({
+                        when (it) {
+                            is ScientificValue.BooleanValue -> if (it.value) "TRUE" else "FALSE"
+                            is ScientificValue.Number -> formatResult(it.number())
+                        }
+                    }, { it.message ?: "Erreur de calcul" }),
                         Modifier.testTag("personal-test-result"), fontFamily = FontFamily.Monospace)
                 }
             }
