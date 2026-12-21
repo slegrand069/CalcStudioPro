@@ -4,6 +4,8 @@ import com.example.calcstudiopro.CalculatorValue
 import com.example.calcstudiopro.domain.AngleUnit
 import com.example.calcstudiopro.domain.CalculatorEngine
 import com.example.calcstudiopro.domain.ScientificValue
+import com.example.calcstudiopro.domain.CalculationBudget
+import com.example.calcstudiopro.domain.CalculationControl
 
 /** Contracts for FUNC02. No parser or evaluation is installed in FUNC01. */
 internal interface PersonalFunctionDependencies {
@@ -22,9 +24,9 @@ internal class ParsedFunctionDependencies(
     private val engine = CalculatorEngine()
 
     private fun calls(function: PersonalFunction): List<CalculatorEngine.CallSite>? {
-        if (function.parameters.any { it in logicReservedNames }) return null
+        if (function.parameters.any { it in personalReservedNames }) return null
         val calls = engine.analyzeCalls(function.definition, function.parameters, context) ?: return null
-        val native = setOf("ln", "log", "exp", "sqrt", "sin", "cos", "tan", "asin", "acos", "atan", "pow", "IF", "APPROX")
+        val native = setOf("ln", "log", "exp", "sqrt", "sin", "cos", "tan", "asin", "acos", "atan", "pow", "IF", "APPROX") + algorithmReservedNames
         return calls.takeIf { list -> list.all { it.name in native || library.findByName(it.name) != null } }
     }
 
@@ -35,7 +37,7 @@ internal class ParsedFunctionDependencies(
         library.functions.forEach { f ->
             val references = calls(f)
             if (references == null) uncertain.add(f)
-            else if (target.name !in logicReservedNames && references.any { it.name == target.name } && f.id != functionId) dependents.add(f)
+            else if (target.name !in personalReservedNames && references.any { it.name == target.name } && f.id != functionId) dependents.add(f)
         }
         return DependencyAnalysis(dependents.sortedBy { it.name }, uncertain.sortedBy { it.name })
     }
@@ -49,7 +51,7 @@ internal class ParsedFunctionDependencies(
             val source = if (f.id == updated.id) updated else f
             val sites = calls(source) ?: return@map source
             val text = StringBuilder(source.definition)
-            sites.filter { old.name !in logicReservedNames && it.name == old.name }.sortedByDescending { it.start }.forEach {
+            sites.filter { old.name !in personalReservedNames && it.name == old.name }.sortedByDescending { it.start }.forEach {
                 text.replace(it.start, it.end, updated.name)
             }
             source.copy(definition = text.toString())
@@ -60,7 +62,8 @@ internal class ParsedFunctionDependencies(
 internal data class PersonalFunctionEvaluationContext(
     val functions: PersonalFunctionLookup,
     val memories: Map<Char, CalculatorValue>,
-    val angleUnit: AngleUnit
+    val angleUnit: AngleUnit,
+    val budget: CalculationBudget = CalculationBudget()
 )
 
 internal interface PersonalFunctionEvaluator {
@@ -78,7 +81,8 @@ internal class ScientificPersonalFunctionEvaluator : PersonalFunctionEvaluator {
     ): Result<Double> = evaluateTyped(function, arguments, context).mapCatching { it.number() }
 
     fun evaluateTyped(
-        function: PersonalFunction, arguments: List<Double>, context: PersonalFunctionEvaluationContext
+        function: PersonalFunction, arguments: List<Double>, context: PersonalFunctionEvaluationContext,
+        control: CalculationControl = CalculationControl(context.budget)
     ): Result<ScientificValue> = runCatching {
         // The working definition shadows its saved revision by ID during a test.
         val original = (context.functions as? FunctionLibrary)?.functions?.firstOrNull { it.id == function.id }
@@ -89,7 +93,7 @@ internal class ScientificPersonalFunctionEvaluator : PersonalFunctionEvaluator {
                 else -> context.functions.findByName(name)
             }
         }
-        CalculatorEngine().evaluatePersonalTyped("", context.copy(functions = overlay), function, arguments).scalar
+        CalculatorEngine().evaluatePersonalTyped("", context.copy(functions = overlay), function, arguments, control).scalar
     }
 }
 
@@ -97,6 +101,30 @@ internal fun personalCallInsertion(function: PersonalFunction): Pair<String, Int
     val count = function.parameters.size
     val text = function.name + "(" + ",".repeat((count - 1).coerceAtLeast(0)) + ")"
     return text to if (count == 0) text.length else function.name.length + 1
+}
+
+internal data class PersonalCalculationPlan(val hasCalls: Boolean, val explicit: Boolean)
+
+/** Conservative classification. Calls involving iterations run only on validation. */
+internal fun calculationPlan(expression: String, library: FunctionLibrary): PersonalCalculationPlan {
+    val calls = Regex("""([A-Za-z_][A-Za-z0-9_]*)\s*\(""")
+    val visited = mutableSetOf<String>()
+    val expensive = setOf("SUM", "PROD", "ITERATE", "ISPRIME", "COMB", "PERM", "GCD", "LCM")
+    fun costly(source: String): Boolean {
+        val pending = ArrayDeque<String>()
+        pending.add(source)
+        while (pending.isNotEmpty()) {
+            for (match in calls.findAll(pending.removeFirst())) {
+                val name = match.groupValues[1]
+                if (name in expensive) return true
+                val function = library.findByName(name) ?: continue
+                if (visited.add(function.id)) pending.add(function.definition)
+            }
+        }
+        return false
+    }
+    val hasCalls = calls.findAll(expression).any { library.findByName(it.groupValues[1]) != null }
+    return PersonalCalculationPlan(hasCalls, hasCalls && costly(expression))
 }
 
 /** Find the innermost personal call containing the cursor, including incomplete calls. */

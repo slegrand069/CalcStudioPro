@@ -105,6 +105,8 @@ import com.example.calcstudiopro.functions.domain.FunctionSlotId
 import com.example.calcstudiopro.functions.persistence.FunctionStudyStore
 import com.example.calcstudiopro.personal.*
 import com.example.calcstudiopro.domain.PersonalCalculationException
+import com.example.calcstudiopro.domain.CalculationBudget
+import com.example.calcstudiopro.domain.CalculationControl
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.example.calcstudiopro.statistics.graph.ui.GraphDemoScreen
@@ -188,6 +190,7 @@ class MainActivity : ComponentActivity() {
                                 continuedFractionSettings = appSettings.settings.continuedFractions,
                                 resultPresentation = appSettings.settings.continuedFractions.resultPresentation,
                                 settingsLoaded = !appSettings.isLoading,
+                                calculationBudget = appSettings.settings.calculationBudget,
                                 onAngleUnitChange = settingsViewModel::updateAngleUnit,
                                 onNotationChange = settingsViewModel::updateNotation,
                                 onResultPresentationChange = settingsViewModel::updateResultPresentation
@@ -403,6 +406,7 @@ internal fun CalculatorScreen(
     continuedFractionSettings: ContinuedFractionSettings = ContinuedFractionSettings(),
     resultPresentation: ResultPresentation = ContinuedFractionSettings.DEFAULT_RESULT_PRESENTATION,
     settingsLoaded: Boolean = true,
+    calculationBudget: CalculationBudget = CalculationBudget(),
     onAngleUnitChange: (AngleUnit) -> Unit = {},
     onNotationChange: (CalculatorNotation) -> Unit = {},
     onResultPresentationChange: (ResultPresentation) -> Unit = {},
@@ -489,15 +493,35 @@ internal fun CalculatorScreen(
 
     val angleUnit = if (isRadians) AngleUnit.RADIANS else AngleUnit.DEGREES
 
-    val personalContext = remember(personalLibrary, memories, angleUnit) {
-        PersonalFunctionEvaluationContext(personalLibrary, memories.values, angleUnit)
+    val personalContext = remember(personalLibrary, memories.values, angleUnit, calculationBudget) {
+        PersonalFunctionEvaluationContext(personalLibrary, memories.values, angleUnit, calculationBudget)
     }
-    val decimalEvaluation = remember(expression, personalContext, numberBase) {
-        if (numberBase != NumberBase.DEC || expression.isBlank()) null
+    val runner = rememberCalculationRunner()
+    val plan = remember(expression, personalLibrary) { calculationPlan(expression, personalLibrary) }
+    var personalPreview by remember(expression, personalContext, numberBase) {
+        mutableStateOf<com.example.calcstudiopro.domain.CalculationEvaluation<ScientificValue>?>(null)
+    }
+    var validating by remember(expression, personalContext, numberBase) { mutableStateOf(false) }
+    DisposableEffect(expression, personalContext, numberBase) { onDispose { runner.cancel() } }
+    LaunchedEffect(expression, personalContext, numberBase, plan, validating) {
+        if (numberBase == NumberBase.DEC && plan.hasCalls && !plan.explicit && !validating) {
+            kotlinx.coroutines.delay(100)
+            val job = coroutineContext[kotlinx.coroutines.Job]!!
+            personalPreview = withContext(Dispatchers.Default) {
+                runCatching {
+                    engine.evaluatePersonalTyped(expression, personalContext,
+                        control = CalculationControl(calculationBudget, cancelled = { !job.isActive }))
+                }.getOrNull()
+            }
+        }
+    }
+    val fastEvaluation = remember(expression, personalContext, numberBase, plan) {
+        if (numberBase != NumberBase.DEC || expression.isBlank() || plan.hasCalls) null
         else runCatching {
             engine.evaluatePersonalTyped(expression, personalContext)
         }.getOrNull()
     }
+    val decimalEvaluation = if (plan.hasCalls) personalPreview else fastEvaluation
     val decimalResult = decimalEvaluation?.scalar?.number()
     val booleanResult = (decimalEvaluation?.scalar as? ScientificValue.BooleanValue)?.value
     val integerResult = remember(expression, numberBase) {
@@ -1079,6 +1103,35 @@ internal fun CalculatorScreen(
                 integerResultOverride = null
 
                 if (expression.isNotBlank()) {
+                    if (numberBase == NumberBase.DEC && plan.hasCalls) {
+                        val source = expression
+                        val snapshot = personalContext
+                        validating = true
+                        runner.start(calculationBudget, { control ->
+                            engine.evaluatePersonalTyped(source, snapshot, control = control)
+                        }, { outcome ->
+                            if (expression == source && personalContext == snapshot && numberBase == NumberBase.DEC) {
+                                outcome.fold({ evaluation ->
+                                    personalPreview = evaluation
+                                    val typed = evaluation.scalar
+                                    val value = typed.number()
+                                    completedDecimalResult = value
+                                    completedIntegerResult = null
+                                    val display = when (typed) {
+                                        is ScientificValue.BooleanValue -> if (typed.value) "TRUE" else "FALSE"
+                                        else -> if (isScientific) formatEngineeringResult(value) else formatResult(value)
+                                    }
+                                    onCalculationValidated(source, display, value)
+                                    validateAns(CalculatorValue.Decimal(value))
+                                    errorMessage = null
+                                }, { error ->
+                                    completedDecimalResult = null
+                                    errorMessage = error.message ?: "Erreur de calcul"
+                                })
+                            }
+                        })
+                        return
+                    }
                     try {
                         if (numberBase == NumberBase.DEC) {
                             val sourceExpression = expression
@@ -1283,6 +1336,8 @@ internal fun CalculatorScreen(
         listOf("±", "0", ".", "=")
     )
     val keys = if (numberBase == NumberBase.DEC) decimalKeys else programmerKeys
+
+    CalculationProgressDialog(runner) { errorMessage = "Calcul annulé" }
 
     if (personalLibraryOpen) {
         PersonalFunctionLibrary(

@@ -19,9 +19,11 @@ class CalculatorEngine {
 
     internal fun evaluatePersonalTyped(
         expression: String, context: PersonalFunctionEvaluationContext, function: PersonalFunction? = null,
-        arguments: List<Double> = emptyList()
+        arguments: List<Double> = emptyList(), control: CalculationControl = CalculationControl(context.budget)
     ): CalculationEvaluation<ScientificValue> {
-        val state = EvaluationState()
+        val rootName = function?.name ?: Regex("""\s*([A-Za-z_][A-Za-z0-9_]*)\s*\([^()]*\)\s*""")
+            .matchEntire(expression)?.groupValues?.get(1)
+        val state = EvaluationState(control = control, rootName = rootName)
         return if (function == null) Parser(expression, context.angleUnit, context, state).parse()
         else CalculationEvaluation(evaluateFunction(function, arguments.map { ScientificValue.Number(it) }, context, state))
     }
@@ -39,7 +41,7 @@ class CalculatorEngine {
         function: PersonalFunction, arguments: List<ScientificValue>,
         context: PersonalFunctionEvaluationContext, state: EvaluationState
     ): ScientificValue {
-        function.parameters.firstOrNull { it in logicReservedNames }?.let {
+        function.parameters.firstOrNull { it in com.example.calcstudiopro.personal.personalReservedNames }?.let {
             throw PersonalCalculationException("Paramètre réservé dans ${function.name} : $it")
         }
         if (arguments.size < function.parameters.size) throw PersonalCalculationException("${function.name} : pas assez de paramètres")
@@ -49,12 +51,14 @@ class CalculatorEngine {
         state.active.add(function.id)
         try {
             val locals = function.parameters.zip(arguments).toMap()
-            // Check the whole definition before executing any branch.
-            if (state.validated.add(function)) {
-                Parser(function.definition, context.angleUnit, context, state, locals,
-                    definitionMode = true, syntaxOnly = true).parse()
+            // Compile once per evaluation, including all branches and loop bodies.
+            val compiled = state.compiled.getOrPut(function) {
+                Parser(function.definition, context.angleUnit, context, state, definitionMode = true, compiling = true)
+                    .parse().scalar as ScientificValue.Expression
             }
-            return Parser(function.definition, context.angleUnit, context, state, locals, definitionMode = true).parse().scalar
+            val previous = state.progressRoot
+            state.progressRoot = state.rootName == function.name && state.active.size == 1 && compiled.rootLoop
+            return try { compiled.run(locals) } finally { state.progressRoot = previous }
         } catch (e: PersonalCalculationException) {
             if (e.message?.contains(" dans ") != true &&
                 (e.message?.startsWith("Variable inconnue") == true ||
@@ -65,6 +69,9 @@ class CalculatorEngine {
             throw e
         } catch (e: IllegalArgumentException) {
             val message = if (e.message == "Division par zéro") "Division par zéro dans ${function.name}"
+                else if (e.message?.let { it.startsWith("Borne") || it.startsWith("Pas ") ||
+                    PersonalPrimitives.names.any { name -> it.startsWith("$name :") } } == true)
+                    "${e.message} dans ${function.name}"
                 else if (e.message in setOf("Logarithme invalide", "Racine carrée invalide", "Tangente indéfinie",
                         "Arcsinus invalide", "Arccosinus invalide", "Factorielle invalide", "Résultat non fini"))
                     "${e.message} dans ${function.name}"
@@ -75,14 +82,24 @@ class CalculatorEngine {
 
     internal data class CallSite(val name: String, val start: Int, val end: Int)
 
-    private class EvaluationState(val analysis: Boolean = false) {
+    private class EvaluationState(val analysis: Boolean = false, val control: CalculationControl = CalculationControl(),
+        val rootName: String? = null) {
         val active = mutableListOf<String>()
         val calls = mutableListOf<CallSite>()
-        val validated = mutableSetOf<PersonalFunction>()
+        val compiled = mutableMapOf<PersonalFunction, ScientificValue.Expression>()
         private var depth = 0
         private var steps = 0
+        private var nodeDepth = 0
+        var progressRoot = false
+        fun node(block: () -> ScientificValue): ScientificValue {
+            control.step()
+            if (nodeDepth >= 128) throw PersonalCalculationException("Limite de profondeur dépassée")
+            nodeDepth++
+            return try { block() } finally { nodeDepth-- }
+        }
         fun <T> nested(block: () -> T): T {
-            if (++steps > MAX_STEPS || depth >= MAX_DEPTH) throw PersonalCalculationException("Limite de calcul dépassée")
+            if (++steps and 255 == 0) control.check()
+            if (steps > MAX_STEPS || depth >= MAX_DEPTH) throw PersonalCalculationException("Limite de calcul dépassée")
             depth++
             return try { block() } finally { depth-- }
         }
@@ -109,15 +126,25 @@ class CalculatorEngine {
         private val state: EvaluationState = EvaluationState(),
         private val locals: Map<String, ScientificValue> = emptyMap(),
         private val definitionMode: Boolean = false,
-        syntaxOnly: Boolean = false
+        syntaxOnly: Boolean = false, private val compiling: Boolean = false
     ) {
         private val input = if (context == null) input else input.replace('×', '*').replace('÷', '/').replace('−', '-')
         private var pos = 0
         private var commaIsDecimal = !definitionMode
-        private var executing = !syntaxOnly && !state.analysis
+        private var executing = !syntaxOnly && !state.analysis && !compiling
         private var euclideanSpan: EuclideanSpan? = null
+        private var dynamicCalls = 0
         private fun number(value: Double): ScientificValue = ScientificValue.Number(value)
         private fun bool(value: Boolean): ScientificValue = ScientificValue.BooleanValue(value)
+        private fun deferred(block: (Map<String, ScientificValue>) -> ScientificValue): ScientificValue.Expression =
+            ScientificValue.Expression({ frame -> state.node { block(frame) } })
+        private fun valueAt(value: ScientificValue, frame: Map<String, ScientificValue>): ScientificValue =
+            if (value is ScientificValue.Expression) value.run(frame) else value
+        private fun unary(value: ScientificValue, op: (ScientificValue) -> ScientificValue): ScientificValue =
+            if (compiling) deferred { op(valueAt(value, it)) } else if (executing) op(value) else number(0.0)
+        private fun binary(left: ScientificValue, right: ScientificValue, op: (ScientificValue, ScientificValue) -> ScientificValue): ScientificValue =
+            if (compiling) deferred { op(valueAt(left, it), valueAt(right, it)) }
+            else if (executing) op(left, right) else number(0.0)
         private fun <T> suppressed(block: () -> T): T {
             val previous = executing
             executing = false
@@ -133,7 +160,8 @@ class CalculatorEngine {
             }
             require(pos == input.length) { "Expression invalide" }
             if (executing) result.number()
-            return CalculationEvaluation(result, euclideanSpan?.takeIf { it.isWholeExpression(input) }?.result)
+            val compiled = if (compiling && result !is ScientificValue.Expression) deferred { result } else result
+            return CalculationEvaluation(compiled, euclideanSpan?.takeIf { it.isWholeExpression(input) }?.result)
         }
 
         private fun parseExpression(): ScientificValue = state.nested {
@@ -144,6 +172,12 @@ class CalculatorEngine {
         private fun parseOr(): ScientificValue {
             var value = parseAnd()
             while (match("OR") || match("||") || match("∨")) {
+                if (compiling) {
+                    val previous = value
+                    val right = parseAnd()
+                    value = deferred { frame -> bool(valueAt(previous, frame).condition() || valueAt(right, frame).condition()) }
+                    continue
+                }
                 val left = executing && value.condition()
                 val right = if (executing && left) suppressed { parseAnd() } else parseAnd()
                 value = if (executing) bool(left || right.condition()) else number(0.0)
@@ -154,6 +188,12 @@ class CalculatorEngine {
         private fun parseAnd(): ScientificValue {
             var value = parseNot()
             while (match("AND") || match("&&") || match("∧")) {
+                if (compiling) {
+                    val previous = value
+                    val right = parseNot()
+                    value = deferred { frame -> bool(valueAt(previous, frame).condition() && valueAt(right, frame).condition()) }
+                    continue
+                }
                 val left = executing && value.condition()
                 val right = if (executing && !left) suppressed { parseNot() } else parseNot()
                 value = if (executing) bool(left && right.condition()) else number(0.0)
@@ -164,11 +204,31 @@ class CalculatorEngine {
         private fun parseNot(): ScientificValue = state.nested {
             if (match("NOT") || match("¬") || (!peek("!=") && match("!"))) {
                 val value = parseNot()
-                if (executing) bool(!value.condition()) else number(0.0)
+                unary(value) { bool(!it.condition()) }
             } else parseComparison()
         }
 
         private fun parseComparison(): ScientificValue {
+            if (compiling) {
+                val operands = mutableListOf(parseSum())
+                val operators = mutableListOf<String>()
+                while (true) {
+                    val op = listOf("<=", ">=", "!=", "==", "≠", "≤", "≥", "=", "<", ">").firstOrNull { match(it) } ?: break
+                    operators.add(op)
+                    operands.add(parseSum())
+                }
+                if (operators.isEmpty()) return operands.first()
+                return deferred { frame ->
+                    var left = valueAt(operands.first(), frame).number()
+                    var result = true
+                    for (i in operators.indices) {
+                        val right = valueAt(operands[i + 1], frame).number()
+                        if (!compare(left, right, operators[i])) { result = false; break }
+                        left = right
+                    }
+                    bool(result)
+                }
+            }
             var left = parseSum()
             var result = true
             var compared = false
@@ -194,6 +254,15 @@ class CalculatorEngine {
             return if (compared && executing) bool(result) else left
         }
 
+        private fun compare(a: Double, b: Double, operator: String): Boolean = when (operator) {
+            "=", "==" -> a == b
+            "!=", "≠" -> a != b
+            "<" -> a < b
+            ">" -> a > b
+            "<=", "≤" -> a <= b
+            else -> a >= b
+        }
+
         private fun parseSum(): ScientificValue {
             var value = parseTerm()
             while (true) {
@@ -204,12 +273,13 @@ class CalculatorEngine {
                 }
                 val start = pos
                 val right = parseTerm()
-                if (executing) {
-                    val rightText = input.substring(start, pos).trim()
-                    val a = value.number()
-                    val b = right.number()
-                    val delta = if (rightText.endsWith("%") || rightText.endsWith("‰")) a * b else b
-                    value = number(if (op == "+") a + delta else a - delta)
+                val previous = value
+                val percent = input.substring(start, pos).trim().let { it.endsWith("%") || it.endsWith("‰") }
+                value = binary(previous, right) { l, r ->
+                    val a = l.number()
+                    val b = r.number()
+                    val delta = if (percent) a * b else b
+                    number(if (op == "+") a + delta else a - delta)
                 }
             }
         }
@@ -225,14 +295,14 @@ class CalculatorEngine {
                     match("*") -> {
                         factorStart = pos
                         val right = parseUnary()
-                        if (executing) value = number(value.number() * right.number())
+                        value = binary(value, right) { l, r -> number(l.number() * r.number()) }
                         implicit = isNumericLiteral(input.substring(factorStart, pos))
                     }
                     match("/") -> {
                         val divisor = parseUnary()
-                        if (executing) {
-                            require(divisor.number() != 0.0) { "Division par zéro" }
-                            value = number(value.number() / divisor.number())
+                        value = binary(value, divisor) { l, r ->
+                            require(r.number() != 0.0) { "Division par zéro" }
+                            number(l.number() / r.number())
                         }
                         implicit = false
                     }
@@ -240,16 +310,18 @@ class CalculatorEngine {
                         val left = input.substring(termStart, pos - 1)
                         val rightStart = pos
                         val divisor = parseUnary()
-                        if (executing) {
-                            val pair = EuclideanDivision.divideDecimal(value.number(), divisor.number(), left, input.substring(rightStart, pos))
-                            value = number(pair.scalar.toDouble())
-                            euclideanSpan = EuclideanSpan(termStart, pos, pair)
+                        val rightEnd = pos
+                        val rightText = input.substring(rightStart, pos)
+                        value = binary(value, divisor) { current, d ->
+                            val pair = EuclideanDivision.divideDecimal(current.number(), d.number(), left, rightText)
+                            if (!compiling) euclideanSpan = EuclideanSpan(termStart, rightEnd, pair)
+                            number(pair.scalar.toDouble())
                         }
                         implicit = false
                     }
                     implicit && startsFunctionCall() -> {
                         val right = parseUnary()
-                        if (executing) value = number(value.number() * right.number())
+                        value = binary(value, right) { l, r -> number(l.number() * r.number()) }
                         implicit = false
                     }
                     else -> return value
@@ -262,7 +334,7 @@ class CalculatorEngine {
                 match("+") -> parseUnary()
                 match("-") -> {
                     val value = parseUnary()
-                    if (executing) number(-value.number()) else number(0.0)
+                    unary(value) { number(-it.number()) }
                 }
                 else -> parsePower()
             }
@@ -272,7 +344,7 @@ class CalculatorEngine {
             val base = parsePostfix()
             return if (match("^")) {
                 val exponent = parseUnary()
-                if (executing) number(base.number().pow(exponent.number())) else number(0.0)
+                binary(base, exponent) { a, b -> number(a.number().pow(b.number())) }
             } else base
         }
 
@@ -282,15 +354,15 @@ class CalculatorEngine {
                 skipSpaces()
                 when {
                     definitionMode && peek("!=") -> return value
-                    eat('!') -> if (executing) {
-                        val n = value.number()
+                    eat('!') -> value = unary(value) {
+                        val n = it.number()
                         require(n >= 0.0 && n <= 170.0 && n % 1.0 == 0.0) { "Factorielle invalide" }
                         var factorial = 1.0
                         for (i in 2..n.toInt()) factorial *= i
-                        value = number(factorial)
+                        number(factorial)
                     }
-                    eat('%') -> if (executing) value = number(value.number() / 100.0)
-                    eat('‰') -> if (executing) value = number(value.number() / 1000.0)
+                    eat('%') -> value = unary(value) { number(it.number() / 100.0) }
+                    eat('‰') -> value = unary(value) { number(it.number() / 1000.0) }
                     else -> return value
                 }
             }
@@ -313,8 +385,15 @@ class CalculatorEngine {
                 skipSpaces()
                 if (definitionMode && name in forbiddenCommands) throw PersonalCalculationException("Opération interdite : $name")
                 if (eat('(')) return parseCall(name, start, end)
-                locals[name]?.let { return it }
+                if (compiling) return deferred { frame -> resolveName(name, frame) }
                 if (!executing) return number(0.0)
+                return resolveName(name, locals)
+            }
+            return parseNumber()
+        }
+
+        private fun resolveName(name: String, frame: Map<String, ScientificValue>): ScientificValue {
+                frame[name]?.let { return it }
                 if (definitionMode && name == "TRUE") return bool(true)
                 if (definitionMode && name == "FALSE") return bool(false)
                 if (name in forbiddenCommands || name in logicNames) {
@@ -328,14 +407,15 @@ class CalculatorEngine {
                 }
                 if (name == "pi") return number(PI)
                 if (name == "e") return number(E)
+                if (name == "ACC") throw PersonalCalculationException("ACC hors de ITERATE")
                 if (name.length == 1 && name[0] in 'a'..'z') throw PersonalCalculationException("Mémoire inconnue : $name")
                 throw PersonalCalculationException("Variable inconnue : $name")
-            }
-            return parseNumber()
         }
 
         private fun parseCall(name: String, start: Int, end: Int): ScientificValue {
             if (state.analysis) state.calls.add(CallSite(name, start, end))
+            if ((compiling || state.analysis) && name in iterationNames) return parseIteration(name)
+            if (compiling && name !in unaryNames && name !in PersonalPrimitives.names && name !in setOf("IF", "APPROX", "pow")) dynamicCalls++
             if (definitionMode && name in logicNames && name !in setOf("IF", "APPROX"))
                 throw PersonalCalculationException("Opération interdite : $name")
             if (context == null && name != "pow" && name !in unaryNames) throw IllegalArgumentException("Fonction inconnue")
@@ -361,9 +441,26 @@ class CalculatorEngine {
                     }
                 }
             } finally { commaIsDecimal = previous }
+            if (compiling) return deferred { frame ->
+                when (name) {
+                    "IF" -> {
+                        require(args.size == 3) { "IF : 3 paramètres attendus" }
+                        valueAt(if (valueAt(args[0], frame).condition()) args[1] else args[2], frame)
+                    }
+                    else -> invoke(name, args.map { valueAt(it, frame) })
+                }
+            }.also {
+                if (name == "IF" || name == "APPROX") {
+                    if (args.size != 3) throw PersonalCalculationException("$name : 3 paramètres attendus")
+                }
+            }
+            if (!executing) return number(0.0)
+            return invoke(name, args)
+        }
+
+        private fun invoke(name: String, args: List<ScientificValue>): ScientificValue {
             if (definitionMode && name in setOf("IF", "APPROX")) {
                 if (args.size != 3) throw PersonalCalculationException("$name : 3 paramètres attendus")
-                if (!executing) return number(0.0)
                 if (name == "IF") return if (args[0].condition()) args[1] else args[2]
                 val tolerance = args[2] as? ScientificValue.Number
                     ?: throw PersonalCalculationException("Tolérance APPROX invalide")
@@ -371,7 +468,8 @@ class CalculatorEngine {
                     throw PersonalCalculationException("Tolérance APPROX invalide")
                 return bool(abs(args[0].number() - args[1].number()) <= tolerance.value)
             }
-            if (!executing) return number(0.0)
+            if (definitionMode && name in PersonalPrimitives.names)
+                return PersonalPrimitives.evaluate(name, args, angleUnit, state.control)
             context?.functions?.findByName(name)?.let { return CalculatorEngine().evaluateFunction(it, args, context, state) }
             if (name == "pow") {
                 require(args.size == 2) { "La fonction pow attend exactement deux arguments" }
@@ -382,6 +480,64 @@ class CalculatorEngine {
                 return number(applyUnary(name, args[0].number()))
             }
             throw PersonalCalculationException("Fonction inconnue : $name")
+        }
+
+        private fun parseIteration(name: String): ScientificValue {
+            val before = dynamicCalls++
+            skipSpaces()
+            val start = pos
+            require(pos < input.length && (input[pos].isLetter() || input[pos] == '_')) { "Indice invalide" }
+            pos++
+            while (pos < input.length && (input[pos].isLetterOrDigit() || input[pos] == '_')) pos++
+            val index = input.substring(start, pos)
+            require(Regex("[A-Za-z_][A-Za-z0-9_]*").matches(index)) { "Indice invalide" }
+            require(index !in logicNames && index !in iterationNames && index !in PersonalPrimitives.names &&
+                index != "ACC" && index !in forbiddenCommands) { "Indice réservé : $index" }
+            val args = mutableListOf<ScientificValue>()
+            skipSpaces()
+            while (eat(',')) {
+                args.add(parseExpression())
+                skipSpaces()
+            }
+            require(eat(')')) { "Parenthèse fermante manquante" }
+            val iterate = name == "ITERATE"
+            val required = if (iterate) 4 else 3
+            if (args.size !in required..required + 1)
+                throw PersonalCalculationException("$name : nombre de paramètres incorrect")
+            val simple = dynamicCalls == before + 1
+            val expression = deferred { frame ->
+                val first = exactIndex(valueAt(args[0], frame))
+                val last = exactIndex(valueAt(args[1], frame))
+                var acc = if (iterate) valueAt(args[2], frame) else number(if (name == "PROD") 1.0 else 0.0)
+                val step = if (args.size > required) exactIndex(valueAt(args[required], frame)) else if (first <= last) 1L else -1L
+                require(step != 0L && (first == last || (first < last && step > 0) || (first > last && step < 0))) { "Pas incompatible" }
+                val count = kotlin.math.abs(last - first) / kotlin.math.abs(step) + 1
+                if (simple && state.progressRoot) state.control.knownTotal(count)
+                var current = first
+                var remaining = count
+                val local = frame.toMutableMap()
+                while (remaining-- > 0) {
+                    state.control.iteration()
+                    local[index] = number(current.toDouble())
+                    if (iterate) local["ACC"] = acc
+                    val result = valueAt(args[if (iterate) 3 else 2], local)
+                    acc = when (name) {
+                        "SUM" -> number(acc.number() + result.number())
+                        "PROD" -> number(acc.number() * result.number())
+                        else -> result
+                    }
+                    if (remaining > 0) current += step
+                }
+                acc.number() // reject non-finite arithmetic even for the final iteration
+                acc
+            }
+            return ScientificValue.Expression(expression.run, rootLoop = simple)
+        }
+
+        private fun exactIndex(value: ScientificValue): Long {
+            val n = value.number()
+            require(n % 1.0 == 0.0 && abs(n) <= 9007199254740991.0) { "Borne ou pas entier invalide" }
+            return n.toLong()
         }
 
         private fun applyUnary(name: String, argument: Double): Double = when (name) {
@@ -454,7 +610,7 @@ class CalculatorEngine {
             require(pos > start) { "Nombre attendu" }
             val text = input.substring(start, pos)
             require(text != ".") { "Nombre invalide" }
-            return if (!executing) number(0.0) else number(text.replace(',', '.').toDouble())
+            return if (!executing && !compiling) number(0.0) else number(text.replace(',', '.').toDouble())
         }
 
         private fun startsFunctionCall(): Boolean {
@@ -516,6 +672,7 @@ class CalculatorEngine {
         }
 
         private val unaryNames = setOf("ln", "log", "exp", "sqrt", "sin", "cos", "tan", "asin", "acos", "atan")
+        private val iterationNames = setOf("SUM", "PROD", "ITERATE")
         private val logicNames = logicReservedNames
         private val forbiddenCommands = setOf("ANS", "STO", "RCL", "CLM", "DEG", "RAD", "FOR", "WHILE",
             "B2", "B8", "B10", "B16", "FRAC", "DEC", "NRM", "SCI")

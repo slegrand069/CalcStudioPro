@@ -47,17 +47,19 @@ internal val nativeFunctionNames = setOf(
     "sin", "cos", "tan", "asin", "acos", "atan", "ln", "log", "exp", "sqrt", "cbrt",
     "abs", "floor", "ceil", "sign", "pow", "root", "min", "max",
     "IF", "SUM", "PROD", "ITERATE", "ACC", "AND", "OR", "NOT", "TRUE", "FALSE", "APPROX"
-)
+) + com.example.calcstudiopro.domain.PersonalPrimitives.names
 internal val logicReservedNames = setOf("TRUE", "FALSE", "AND", "OR", "NOT", "IF", "APPROX")
+internal val algorithmReservedNames = setOf("SUM", "PROD", "ITERATE", "ACC") + com.example.calcstudiopro.domain.PersonalPrimitives.names
+internal val personalReservedNames = logicReservedNames + algorithmReservedNames
 private val identifier = Regex("[A-Za-z_][A-Za-z0-9_]*")
 
 internal fun validateIdentity(function: PersonalFunction, allowLegacyReserved: Boolean = false) {
     require(function.id.isNotBlank()) { "Identifiant manquant." }
     require(identifier.matches(function.name)) { "Nom invalide. Utilisez des lettres, chiffres et underscores, sans chiffre initial." }
-    require(function.name !in nativeFunctionNames || allowLegacyReserved && function.name in logicReservedNames) { "Ce nom est réservé à une fonction native." }
+    require(function.name !in nativeFunctionNames || allowLegacyReserved && function.name in personalReservedNames) { "Ce nom est réservé à une fonction native." }
     require(function.parameters.all(identifier::matches)) { "Un paramètre est invalide." }
     require(function.parameters.distinct().size == function.parameters.size) { "Les paramètres doivent être uniques." }
-    require(allowLegacyReserved || function.parameters.none { it in logicReservedNames }) { "Un paramètre utilise un mot réservé." }
+    require(allowLegacyReserved || function.parameters.none { it in personalReservedNames }) { "Un paramètre utilise un mot réservé." }
 }
 
 internal data class ImportReport(val library: FunctionLibrary, val imported: Int, val ignored: Int, val rejected: Int)

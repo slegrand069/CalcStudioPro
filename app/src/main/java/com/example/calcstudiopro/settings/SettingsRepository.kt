@@ -6,6 +6,8 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
+import com.example.calcstudiopro.domain.CalculationBudget
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -19,6 +21,7 @@ interface SettingsRepository {
     suspend fun updateContinuedFractions(settings: ContinuedFractionSettings)
     suspend fun updateAngleUnit(angleUnit: com.example.calcstudiopro.domain.AngleUnit)
     suspend fun updateNotation(notation: CalculatorNotation)
+    suspend fun updateCalculationBudget(budget: CalculationBudget) { throw UnsupportedOperationException() }
 }
 
 private val Context.settingsDataStore by preferencesDataStore(name = "continued_fraction_settings")
@@ -44,6 +47,9 @@ class DataStoreSettingsRepository(
             preferences[RESULT_PRESENTATION] = settings.continuedFractions.resultPresentation.name
             preferences[ANGLE_UNIT] = settings.angleUnit.name
             preferences[NOTATION] = settings.notation.name
+            preferences[BUDGET_ITERATIONS] = settings.calculationBudget.iterations
+            preferences[BUDGET_STEPS] = settings.calculationBudget.steps
+            preferences[BUDGET_SECONDS] = settings.calculationBudget.seconds
         }
     }
 
@@ -62,6 +68,14 @@ class DataStoreSettingsRepository(
 
     override suspend fun updateNotation(notation: CalculatorNotation) {
         dataStore.edit { it[NOTATION] = notation.name }
+    }
+
+    override suspend fun updateCalculationBudget(budget: CalculationBudget) {
+        dataStore.edit {
+            it[BUDGET_ITERATIONS] = budget.iterations
+            it[BUDGET_STEPS] = budget.steps
+            it[BUDGET_SECONDS] = budget.seconds
+        }
     }
 
     private fun decode(preferences: Preferences): AppSettings {
@@ -86,7 +100,12 @@ class DataStoreSettingsRepository(
         return AppSettings(
             continuedFractions = ContinuedFractionSettings(tolerance, denominator, iterations, presentation),
             angleUnit = angleUnit,
-            notation = notation
+            notation = notation,
+            calculationBudget = CalculationBudget(
+                preferences[BUDGET_ITERATIONS]?.takeIf { it in 1..10_000_000 } ?: 100_000,
+                preferences[BUDGET_STEPS]?.takeIf { it in 1..100_000_000 } ?: 1_000_000,
+                preferences[BUDGET_SECONDS]?.takeIf { it in 1..120 } ?: 10
+            )
         )
     }
 
@@ -97,5 +116,8 @@ class DataStoreSettingsRepository(
         val RESULT_PRESENTATION = stringPreferencesKey("result_presentation")
         val ANGLE_UNIT = stringPreferencesKey("angle_unit")
         val NOTATION = stringPreferencesKey("calculator_notation")
+        val BUDGET_ITERATIONS = longPreferencesKey("func_iterations")
+        val BUDGET_STEPS = longPreferencesKey("func_steps")
+        val BUDGET_SECONDS = intPreferencesKey("func_seconds")
     }
 }

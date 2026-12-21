@@ -13,6 +13,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
+import com.example.calcstudiopro.domain.CalculationBudget
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -48,7 +51,8 @@ fun SettingsRoute(viewModel: SettingsViewModel, onBack: () -> Unit) {
     SettingsScreen(
         state = state,
         onBack = onBack,
-        onUpdateContinuedFractions = viewModel::updateContinuedFractions
+        onUpdateContinuedFractions = viewModel::updateContinuedFractions,
+        onUpdateBudget = viewModel::updateCalculationBudget
     )
 }
 
@@ -57,9 +61,15 @@ fun SettingsRoute(viewModel: SettingsViewModel, onBack: () -> Unit) {
 private fun SettingsScreen(
     state: SettingsUiState,
     onBack: () -> Unit,
-    onUpdateContinuedFractions: (ContinuedFractionSettings) -> Unit
+    onUpdateContinuedFractions: (ContinuedFractionSettings) -> Unit,
+    onUpdateBudget: (CalculationBudget) -> Unit
 ) {
     val settings = state.settings.continuedFractions
+    val budget = state.settings.calculationBudget
+    var iterationBudget by rememberSaveable(budget) { mutableStateOf(budget.iterations.toString()) }
+    var stepBudget by rememberSaveable(budget) { mutableStateOf(budget.steps.toString()) }
+    var timeBudget by rememberSaveable(budget) { mutableStateOf(budget.seconds.toString()) }
+    val proposed = runCatching { CalculationBudget(iterationBudget.toLong(), stepBudget.toLong(), timeBudget.toInt()) }.getOrNull()
     var toleranceText by rememberSaveable { mutableStateOf(settings.tolerance.toReadableTolerance()) }
     var denominatorText by rememberSaveable { mutableStateOf(settings.maxDenominator.toString()) }
     var iterationsText by rememberSaveable { mutableStateOf(settings.maxIterations.toString()) }
@@ -133,6 +143,27 @@ private fun SettingsScreen(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
             )
 
+            Text("Calcul des fonctions personnelles", style = MaterialTheme.typography.titleLarge)
+            HorizontalDivider()
+            listOf(
+                Triple("Itérations cumulées (1 à 10 000 000)", iterationBudget) { value: String -> iterationBudget = value },
+                Triple("Étapes (1 à 100 000 000)", stepBudget) { value: String -> stepBudget = value },
+                Triple("Durée maximale en secondes (1 à 120)", timeBudget) { value: String -> timeBudget = value }
+            ).forEachIndexed { index, (label, value, change) ->
+                OutlinedTextField(value = value, onValueChange = { if (it.all(Char::isDigit)) change(it) },
+                    label = { Text(label) }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth().testTag("settings-func-budget-$index"))
+            }
+            Button(onClick = { proposed?.let(onUpdateBudget) }, enabled = proposed != null,
+                modifier = Modifier.testTag("settings-func-budget-save")) { Text("Enregistrer les limites") }
+            OutlinedButton(onClick = {
+                val defaults = CalculationBudget()
+                iterationBudget = defaults.iterations.toString()
+                stepBudget = defaults.steps.toString()
+                timeBudget = defaults.seconds.toString()
+                onUpdateBudget(defaults)
+            }) { Text("Rétablir les limites par défaut") }
             state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
     }

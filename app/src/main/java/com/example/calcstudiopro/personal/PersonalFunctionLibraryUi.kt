@@ -42,6 +42,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.example.calcstudiopro.domain.CalculatorEngine
 import com.example.calcstudiopro.domain.ScientificValue
+import com.example.calcstudiopro.CalculationProgressDialog
+import com.example.calcstudiopro.rememberCalculationRunner
 import com.example.calcstudiopro.formatResult
 
 private sealed interface Page {
@@ -158,7 +160,7 @@ internal fun PersonalFunctionLibrary(
                         }
                     }
                 }
-                val conflicts = library.functions.filter { it.name in logicReservedNames || it.parameters.any(logicReservedNames::contains) }
+                val conflicts = library.functions.filter { it.name in personalReservedNames || it.parameters.any(personalReservedNames::contains) }
                 if (conflicts.isNotEmpty()) {
                     Text("Identifiants réservés à corriger dans : ${conflicts.joinToString { it.name }}.",
                         color = colors.error, fontSize = 12.sp)
@@ -374,7 +376,11 @@ private fun FunctionEditor(
     val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     val toolbar: @Composable () -> Unit = {
         FunctionToolbar(category, { category = it }, draft().parameters, evaluationContext,
-            { insert(it, if (it == "IF(,,)" || it == "APPROX(,,)") it.indexOf('(') + 1 else it.length) },
+            { insert(it, when {
+                it.startsWith("SUM(i,") || it.startsWith("PROD(i,") || it.startsWith("ITERATE(i,") -> it.indexOf(',') + 1
+                it.contains(',') && it.contains('(') -> it.indexOf('(') + 1
+                else -> it.length
+            }) },
             { f -> val (token, caret) = personalCallInsertion(f); insert(token, caret) }, imeVisible)
     }
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
@@ -445,7 +451,11 @@ private fun FunctionToolbar(
         }
         val tokens = when (category) {
             ToolCategory.PARAMETERS -> parameters.filter { it.isNotBlank() } + listOf("(", ")")
-            ToolCategory.MATHS -> listOf("+", "−", "*", "/", "^", "(", ")", "π", "sqrt(", "ln(", "sin(", "cos(")
+            ToolCategory.MATHS -> listOf("+", "−", "*", "/", "^", "(", ")", "π", "sqrt(", "ln(", "sin(", "cos(",
+                "MOD(,)", "QUOT(,)", "FLOOR(", "CEIL(", "TRUNC(", "ROUND(", "GCD(,)", "LCM(,)",
+                "ISINT(", "ISPRIME(", "COMB(,)", "PERM(,)", "ATAN2(,)")
+            ToolCategory.ITERATIONS -> listOf("SUM(i,,,)", "SUM(i,,,,)", "PROD(i,,,)", "PROD(i,,,,)",
+                "ITERATE(i,,,,)", "ITERATE(i,,,,,)", "ACC")
             ToolCategory.LOGIC -> listOf("TRUE", "FALSE", "=", "≠", "<", ">", "≤", "≥", "∧", "∨", "¬", "IF(,,)", "APPROX(,,)")
             else -> emptyList()
         }
@@ -486,8 +496,7 @@ private fun TestFunction(function: PersonalFunction, context: PersonalFunctionEv
         mutableStateOf(List(function.parameters.size) { "" })
     }
     var result by remember { mutableStateOf<Result<ScientificValue>?>(null) }
-    val scope = rememberCoroutineScope()
-    var calculating by remember { mutableStateOf(false) }
+    val runner = rememberCalculationRunner()
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         PageHeader("Tester la fonction", onBack)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
@@ -497,25 +506,20 @@ private fun TestFunction(function: PersonalFunction, context: PersonalFunctionEv
             function.parameters.forEachIndexed { index, parameter ->
                 FieldFrame(parameter) {
                     PlainField(arguments[index], { value ->
+                        runner.cancel()
                         arguments = arguments.toMutableList().also { it[index] = value }
                         result = null
                     }, Modifier.fillMaxWidth().testTag("personal-test-argument-$index"), "Expression")
                 }
             }
             Button(onClick = {
-                calculating = true
                 val inputs = arguments
-                scope.launch {
-                    result = withContext(Dispatchers.Default) {
-                        runCatching {
-                            val engine = CalculatorEngine()
-                            val values = inputs.map { engine.evaluatePersonal(it, context).scalar }
-                            ScientificPersonalFunctionEvaluator().evaluateTyped(function, values, context).getOrThrow()
-                        }
-                    }
-                    calculating = false
-                }
-            }, enabled = !calculating, modifier = Modifier.fillMaxWidth().testTag("personal-test-calculate")) {
+                runner.start(context.budget, { control ->
+                    val engine = CalculatorEngine()
+                    val values = inputs.map { engine.evaluatePersonalTyped(it, context, control = control).scalar.number() }
+                    ScientificPersonalFunctionEvaluator().evaluateTyped(function, values, context, control).getOrThrow()
+                }, { result = it })
+            }, enabled = !runner.running, modifier = Modifier.fillMaxWidth().testTag("personal-test-calculate")) {
                 Text("Calculer")
             }
             result?.let { outcome ->
@@ -528,6 +532,7 @@ private fun TestFunction(function: PersonalFunction, context: PersonalFunctionEv
                         when (it) {
                             is ScientificValue.BooleanValue -> if (it.value) "TRUE" else "FALSE"
                             is ScientificValue.Number -> formatResult(it.number())
+                            is ScientificValue.Expression -> error("Expression non évaluée")
                         }
                     }, { it.message ?: "Erreur de calcul" }),
                         Modifier.testTag("personal-test-result"), fontFamily = FontFamily.Monospace)
@@ -535,6 +540,7 @@ private fun TestFunction(function: PersonalFunction, context: PersonalFunctionEv
             }
         }
     }
+    CalculationProgressDialog(runner) { result = Result.failure(IllegalStateException("Calcul annulé")) }
 }
 
 @Composable

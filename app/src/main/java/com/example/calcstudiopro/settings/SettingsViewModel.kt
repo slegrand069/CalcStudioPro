@@ -53,6 +53,13 @@ class SettingsViewModel(
         }
     }
 
+    fun updateCalculationBudget(budget: com.example.calcstudiopro.domain.CalculationBudget) {
+        viewModelScope.launch {
+            runCatching { repository.updateCalculationBudget(budget) }
+                .onFailure { error -> mutableState.value = mutableState.value.copy(error = error.message) }
+        }
+    }
+
     class Factory(private val repository: SettingsRepository) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {

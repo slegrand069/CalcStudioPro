@@ -50,6 +50,7 @@ class PersonalLogicUiTest {
             rule.onNodeWithText("POSITIF(N)").performClick()
             rule.onNodeWithTag("calculator-signature").assertTextEquals("POSITIF(N)")
             rule.onNodeWithTag("calculator-key-3").performClick()
+            rule.waitUntil(10_000) { rule.onAllNodesWithText("TRUE").fetchSemanticsNodes().isNotEmpty() }
             rule.onNodeWithTag("calculator-result").assertTextEquals("TRUE")
         } finally { file.delete() }
     }
