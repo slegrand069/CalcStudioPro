@@ -151,7 +151,10 @@ class MainActivity : ComponentActivity() {
                     factory = remember { HistoryViewModel.Factory(historyRepository) }
                 )
                 val converterViewModel: ConverterViewModel = viewModel(
-                    factory = remember { ConverterViewModel.Factory(historyRepository) }
+                    factory = remember {
+                        ConverterViewModel.Factory(historyRepository,
+                            com.example.calcstudiopro.converter.PreferencesConverterStore(applicationContext))
+                    }
                 )
                 val statisticsViewModel: StatisticsViewModel = viewModel(
                     factory = remember { StatisticsViewModel.Factory(historyRepository, StatisticsDatabase.getInstance(applicationContext).statisticsDao()) }

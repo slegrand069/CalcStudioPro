@@ -25,13 +25,22 @@ data class ConverterState(
     val canSave get() = convertedValue != null && error == null
 }
 
-class ConverterViewModel(private val history: HistoryRepository? = null) : ViewModel() {
-    private val mutableState = MutableStateFlow(ConverterState())
+class ConverterViewModel(
+    private val history: HistoryRepository? = null,
+    private val store: ConverterStore? = null
+) : ViewModel() {
+    private val mutableState = MutableStateFlow(store?.load() ?: ConverterState())
     val state = mutableState.asStateFlow()
+    private var current: ConverterState
+        get() = mutableState.value
+        set(value) {
+            mutableState.value = value
+            store?.save(value)
+        }
 
     fun selectCategory(category: UnitCategory) {
         val defaults = UnitCatalog.defaults(category)
-        mutableState.value = ConverterState(category, defaults[0].id, defaults[1].id)
+        current = ConverterState(category, defaults[0].id, defaults[1].id)
     }
     fun editSource(text: String) = edit(text, ActiveConverterField.SOURCE)
     fun editTarget(text: String) = edit(text, ActiveConverterField.TARGET)
@@ -41,7 +50,7 @@ class ConverterViewModel(private val history: HistoryRepository? = null) : ViewM
         val target = UnitCatalog.get(old.targetUnitId)!!
         val input = ConversionEngine.parse(text)
         if (input == null) {
-            mutableState.value = old.copy(
+            current = old.copy(
                 sourceText = if (field == ActiveConverterField.SOURCE) text else old.sourceText,
                 targetText = if (field == ActiveConverterField.TARGET) text else old.targetText,
                 activeField = field, convertedValue = null, error = if (text.isBlank() || text.trim() in setOf("-", "+", ".", ",", "-.", "+.")) null else "Saisie invalide"
@@ -51,12 +60,12 @@ class ConverterViewModel(private val history: HistoryRepository? = null) : ViewM
             if (field == ActiveConverterField.SOURCE) ConversionEngine.convert(input, source, target)
             else ConversionEngine.convert(input, target, source)
         }.onSuccess { result ->
-            mutableState.value = old.copy(
+            current = old.copy(
                 sourceText = if (field == ActiveConverterField.SOURCE) text else ConversionFormatter.format(result),
                 targetText = if (field == ActiveConverterField.TARGET) text else ConversionFormatter.format(result),
                 activeField = field, convertedValue = result, error = null
             )
-        }.onFailure { e -> mutableState.value = old.copy(
+        }.onFailure { e -> current = old.copy(
             sourceText = if (field == ActiveConverterField.SOURCE) text else old.sourceText,
             targetText = if (field == ActiveConverterField.TARGET) text else old.targetText,
             activeField = field, convertedValue = null, error = e.message ?: "Conversion impossible"
@@ -69,16 +78,17 @@ class ConverterViewModel(private val history: HistoryRepository? = null) : ViewM
         val source = if (isSource) unitId else old.sourceUnitId
         val target = if (isSource) old.targetUnitId else unitId
         val active = old.activeField
+        // Publish only the final state after recalculation.
         mutableState.value = old.copy(sourceUnitId = source, targetUnitId = target)
         val current = mutableState.value
         val text = if (active == ActiveConverterField.SOURCE) current.sourceText else current.targetText
         val value = ConversionEngine.parse(text)
-        if (value != null) edit(text, active) else mutableState.value = current.copy(targetText = "", convertedValue = null, error = null)
+        if (value != null) edit(text, active) else this.current = current.copy(targetText = "", convertedValue = null, error = null)
     }
     fun invert() {
         val s = mutableState.value
         val active = if (s.activeField == ActiveConverterField.SOURCE) ActiveConverterField.TARGET else ActiveConverterField.SOURCE
-        mutableState.value = s.copy(sourceUnitId = s.targetUnitId, targetUnitId = s.sourceUnitId,
+        current = s.copy(sourceUnitId = s.targetUnitId, targetUnitId = s.sourceUnitId,
             sourceText = s.targetText, targetText = s.sourceText, activeField = active)
     }
     fun save() {
@@ -102,9 +112,9 @@ class ConverterViewModel(private val history: HistoryRepository? = null) : ViewM
             )
         )) } }
     }
-    class Factory(private val history: HistoryRepository) : ViewModelProvider.Factory {
+    class Factory(private val history: HistoryRepository, private val store: ConverterStore) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST") override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            require(modelClass.isAssignableFrom(ConverterViewModel::class.java)); return ConverterViewModel(history) as T
+            require(modelClass.isAssignableFrom(ConverterViewModel::class.java)); return ConverterViewModel(history, store) as T
         }
     }
 }
