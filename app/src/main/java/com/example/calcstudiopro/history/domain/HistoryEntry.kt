@@ -42,4 +42,5 @@ object HistoryModes {
 
 object HistoryValueTypes {
     const val DECIMAL_DOUBLE = "decimal_double"
+    const val COMPLEX = "complex"
 }

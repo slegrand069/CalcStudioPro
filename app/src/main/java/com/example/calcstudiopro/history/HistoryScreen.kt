@@ -160,7 +160,15 @@ private fun HistoryEntryCard(
     var expanded by remember(entry.id) { mutableStateOf(false) }
     val structured = remember(entry.id, entry.detailsJson) { entry.structuredData }
     var showList by remember(entry.id) { mutableStateOf(false) }
-    if (showList) structured?.numericList?.let { NumericListDialog(it) { showList = false } }
+    val complexList = remember(structured) {
+        structured?.complexList?.let { values ->
+            var result = com.example.calcstudiopro.domain.NumericList.EMPTY
+            val control = com.example.calcstudiopro.domain.CalculationControl()
+            values.forEach { result = result.appended(com.example.calcstudiopro.domain.ScientificValue.ComplexValue(it), control) }
+            result
+        }
+    }
+    if (showList) (complexList ?: structured?.numericList)?.let { NumericListDialog(it) { showList = false } }
 
     Card(modifier = Modifier.fillMaxWidth().testTag("history-entry-${entry.id}")) {
         Column(modifier = Modifier.padding(start = 16.dp, top = 12.dp, end = 8.dp, bottom = 12.dp)) {
@@ -185,7 +193,7 @@ private fun HistoryEntryCard(
                         maxLines = 3,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("history-result-${entry.id}")
-                            .clickable(enabled = structured?.numericList != null) { showList = true }
+                            .clickable(enabled = structured?.numericList != null || complexList != null) { showList = true }
                     )
                 }
                 if (reusableExpression != null) {

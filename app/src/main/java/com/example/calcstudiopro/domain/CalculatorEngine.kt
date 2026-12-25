@@ -136,6 +136,14 @@ class CalculatorEngine {
         private var euclideanSpan: EuclideanSpan? = null
         private var dynamicCalls = 0
         private fun number(value: Double): ScientificValue = ScientificValue.Number(value)
+        private fun power(a: ScientificValue, b: ScientificValue): ScientificValue {
+            if (context?.domain == NumericDomain.CPLX &&
+                (a is ScientificValue.ComplexValue || b is ScientificValue.ComplexValue ||
+                    a.number() < 0 && b.number() % 1.0 != 0.0)) {
+                return ScientificValue.ComplexValue(a.complex().operation(b.complex(), "^"))
+            }
+            return numericOperation(a, b, "^")
+        }
         private fun bool(value: Boolean): ScientificValue = ScientificValue.BooleanValue(value)
         private fun deferred(block: (Map<String, ScientificValue>) -> ScientificValue): ScientificValue.Expression =
             ScientificValue.Expression({ frame -> state.node { block(frame) } })
@@ -220,10 +228,10 @@ class CalculatorEngine {
                 }
                 if (operators.isEmpty()) return operands.first()
                 return deferred { frame ->
-                    var left = valueAt(operands.first(), frame).number()
+                    var left = valueAt(operands.first(), frame)
                     var result = true
                     for (i in operators.indices) {
-                        val right = valueAt(operands[i + 1], frame).number()
+                        val right = valueAt(operands[i + 1], frame)
                         if (!compare(left, right, operators[i])) { result = false; break }
                         left = right
                     }
@@ -239,29 +247,20 @@ class CalculatorEngine {
                 compared = true
                 val right = if (executing && !result) suppressed { parseSum() } else parseSum()
                 if (executing && result) {
-                    val a = left.number()
-                    val b = right.number()
-                    result = when (operator) {
-                        "=", "==" -> a == b
-                        "!=", "≠" -> a != b
-                        "<" -> a < b
-                        ">" -> a > b
-                        "<=", "≤" -> a <= b
-                        else -> a >= b
-                    }
+                    result = compare(left, right, operator)
                 }
                 left = right
             }
             return if (compared && executing) bool(result) else left
         }
 
-        private fun compare(a: Double, b: Double, operator: String): Boolean = when (operator) {
-            "=", "==" -> a == b
-            "!=", "≠" -> a != b
-            "<" -> a < b
-            ">" -> a > b
-            "<=", "≤" -> a <= b
-            else -> a >= b
+        private fun compare(a: ScientificValue, b: ScientificValue, operator: String): Boolean = when (operator) {
+            "=", "==" -> numericEqual(a, b)
+            "!=", "≠" -> !numericEqual(a, b)
+            "<" -> a.number() < b.number()
+            ">" -> a.number() > b.number()
+            "<=", "≤" -> a.number() <= b.number()
+            else -> a.number() >= b.number()
         }
 
         private fun parseSum(): ScientificValue {
@@ -277,10 +276,8 @@ class CalculatorEngine {
                 val previous = value
                 val percent = input.substring(start, pos).trim().let { it.endsWith("%") || it.endsWith("‰") }
                 value = binary(previous, right) { l, r ->
-                    val a = l.number()
-                    val b = r.number()
-                    val delta = if (percent) a * b else b
-                    number(if (op == "+") a + delta else a - delta)
+                    val delta = if (percent) numericOperation(l, r, "*") else r
+                    numericOperation(l, delta, op)
                 }
             }
         }
@@ -296,14 +293,13 @@ class CalculatorEngine {
                     match("*") -> {
                         factorStart = pos
                         val right = parseUnary()
-                        value = binary(value, right) { l, r -> number(l.number() * r.number()) }
+                        value = binary(value, right) { l, r -> numericOperation(l, r, "*") }
                         implicit = isNumericLiteral(input.substring(factorStart, pos))
                     }
                     match("/") -> {
                         val divisor = parseUnary()
                         value = binary(value, divisor) { l, r ->
-                            require(r.number() != 0.0) { "Division par zéro" }
-                            number(l.number() / r.number())
+                            numericOperation(l, r, "/")
                         }
                         implicit = false
                     }
@@ -322,7 +318,7 @@ class CalculatorEngine {
                     }
                     implicit && startsFunctionCall() -> {
                         val right = parseUnary()
-                        value = binary(value, right) { l, r -> number(l.number() * r.number()) }
+                        value = binary(value, right) { l, r -> numericOperation(l, r, "*") }
                         implicit = false
                     }
                     else -> return value
@@ -335,7 +331,8 @@ class CalculatorEngine {
                 match("+") -> parseUnary()
                 match("-") -> {
                     val value = parseUnary()
-                    unary(value) { number(-it.number()) }
+                    unary(value) { if (it is ScientificValue.ComplexValue)
+                        ScientificValue.ComplexValue(ComplexNumber(-it.value.re, -it.value.im)) else number(-it.number()) }
                 }
                 else -> parsePower()
             }
@@ -345,7 +342,7 @@ class CalculatorEngine {
             val base = parsePostfix()
             return if (match("^")) {
                 val exponent = parseUnary()
-                binary(base, exponent) { a, b -> number(a.number().pow(b.number())) }
+                binary(base, exponent) { a, b -> power(a, b) }
             } else base
         }
 
@@ -362,8 +359,8 @@ class CalculatorEngine {
                         for (i in 2..n.toInt()) factorial *= i
                         number(factorial)
                     }
-                    eat('%') -> value = unary(value) { number(it.number() / 100.0) }
-                    eat('‰') -> value = unary(value) { number(it.number() / 1000.0) }
+                    eat('%') -> value = unary(value) { numericOperation(it, number(100.0), "/") }
+                    eat('‰') -> value = unary(value) { numericOperation(it, number(1000.0), "/") }
                     else -> return value
                 }
             }
@@ -371,6 +368,23 @@ class CalculatorEngine {
 
         private fun parsePrimary(): ScientificValue {
             skipSpaces()
+            if (eat('ⅈ')) {
+                if (compiling || state.analysis) return deferred {
+                    require(context?.domain == NumericDomain.CPLX) { "Mode CPLX requis" }
+                    ScientificValue.ComplexValue(ComplexNumber(0.0, 1.0))
+                }
+                require(context?.domain == NumericDomain.CPLX) { "Mode CPLX requis" }
+                return ScientificValue.ComplexValue(ComplexNumber(0.0, 1.0))
+            }
+            if (input.startsWith("CSP.", pos)) {
+                val start = pos
+                pos += 4
+                val nameStart = pos
+                while (pos < input.length && input[pos].isLetter()) pos++
+                val native = input.substring(nameStart, pos)
+                require(native in ComplexFunctions.names && eat('(')) { "Primitive complexe inconnue" }
+                return parseCall("CSP.$native", start, pos - 1)
+            }
             if (context != null && eat('π')) return number(PI)
             if (eat('(')) {
                 val value = parseExpression()
@@ -404,6 +418,9 @@ class CalculatorEngine {
                     return number(when (value) {
                         is CalculatorValue.Integer -> value.value.toDouble()
                         is CalculatorValue.Decimal -> value.value
+                        is CalculatorValue.Complex -> return ScientificValue.ComplexValue(value.value).also {
+                            require(context.domain == NumericDomain.CPLX || value.value.isReal) { "Mode CPLX requis" }
+                        }
                     })
                 }
                 if (name == "pi") return number(PI)
@@ -471,20 +488,33 @@ class CalculatorEngine {
                     ?: throw PersonalCalculationException("Tolérance APPROX invalide")
                 if (!tolerance.value.isFinite() || tolerance.value < 0.0)
                     throw PersonalCalculationException("Tolérance APPROX invalide")
-                return bool(abs(args[0].number() - args[1].number()) <= tolerance.value)
+                return bool(args[0].complex().operation(args[1].complex(), "-").magnitude() <= tolerance.value)
             }
             if (context != null && name in ListPrimitives.names)
                 return ListPrimitives.evaluate(name, args, state.control)
             if (definitionMode && name in PersonalPrimitives.names)
                 return PersonalPrimitives.evaluate(name, args, angleUnit, state.control)
             context?.functions?.findByName(name)?.let { return CalculatorEngine().evaluateFunction(it, args, context, state) }
+            val complexName = name.removePrefix("CSP.")
+            if (complexName in ComplexFunctions.names) {
+                require(context?.domain == NumericDomain.CPLX) { "Mode CPLX requis" }
+                return ComplexFunctions.invoke(complexName, args, angleUnit)
+            }
             if (name == "pow") {
                 require(args.size == 2) { "La fonction pow attend exactement deux arguments" }
-                return number(args[0].number().pow(args[1].number()))
+                return power(args[0], args[1])
             }
             if (name in unaryNames) {
                 require(args.size == 1) { "Nombre de paramètres incorrect" }
-                return number(applyUnary(name, args[0].number()))
+                val arg = args[0]
+                if (context?.domain == NumericDomain.CPLX) {
+                    if (arg is ScientificValue.ComplexValue) return ComplexFunctions.scientific(name, arg.value, angleUnit)
+                    val x = arg.number()
+                    if ((name in setOf("ln", "log") && x < 0) || (name == "sqrt" && x < 0) ||
+                        (name in setOf("asin", "acos") && abs(x) > 1))
+                        return ComplexFunctions.scientific(name, ComplexNumber(x, 0.0), angleUnit)
+                }
+                return number(applyUnary(name, arg.number()))
             }
             throw PersonalCalculationException("Fonction inconnue : $name")
         }
@@ -532,7 +562,7 @@ class CalculatorEngine {
             require(eat(')')) { "WHILE : 3 paramètres attendus" }
             return deferred { frame ->
                 fun accumulator(value: ScientificValue): ScientificValue {
-                    if (value !is ScientificValue.Number && value !is ScientificValue.ListValue)
+                    if (value !is ScientificValue.Number && value !is ScientificValue.ComplexValue && value !is ScientificValue.ListValue)
                         throw PersonalCalculationException("WHILE : accumulateur numérique ou liste attendu")
                     return value.checked()
                 }
@@ -588,8 +618,8 @@ class CalculatorEngine {
                     }
                     val result = valueAt(args[if (iterate) 3 else 2], local).checked()
                     acc = when (name) {
-                        "SUM" -> number(acc.number() + result.number())
-                        "PROD" -> number(acc.number() * result.number())
+                        "SUM" -> numericOperation(acc, result, "+")
+                        "PROD" -> numericOperation(acc, result, "*")
                         "COLLECT" -> ListPrimitives.evaluate("APPEND", listOf(acc, result), state.control)
                         else -> result
                     }
@@ -673,6 +703,13 @@ class CalculatorEngine {
                     (c == '.' || (c == ',' && commaIsDecimal)) && !decimalFound -> { decimalFound = true; pos++ }
                     else -> break
                 }
+            }
+            if (pos > start && pos < input.length && input[pos] in "eE") {
+                var end = pos + 1
+                if (end < input.length && input[end] in "+-") end++
+                val digits = end
+                while (end < input.length && input[end].isDigit()) end++
+                if (end > digits) pos = end
             }
             require(pos > start) { "Nombre attendu" }
             val text = input.substring(start, pos)

@@ -9,6 +9,14 @@ object CalculatorHistoryValue {
     fun canonical(value: Double): String? = value.takeIf(Double::isFinite)?.toString()
 
     fun toCalculatorExpression(canonicalValue: String?, valueType: String?): String? {
+        if (valueType == HistoryValueTypes.COMPLEX && canonicalValue != null) {
+            return runCatching {
+                val parts = canonicalValue.split(':')
+                require(parts.size == 2)
+                com.example.calcstudiopro.complexCanonical(com.example.calcstudiopro.domain.ComplexNumber(
+                    Double.fromBits(parts[0].toLong()), Double.fromBits(parts[1].toLong())))
+            }.getOrNull()
+        }
         if (valueType != HistoryValueTypes.DECIMAL_DOUBLE || canonicalValue == null) return null
         val value = canonicalValue.toDoubleOrNull()?.takeIf(Double::isFinite) ?: return null
         if (value.toString() != canonicalValue) return null

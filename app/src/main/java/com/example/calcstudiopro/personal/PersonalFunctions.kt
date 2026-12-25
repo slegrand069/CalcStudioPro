@@ -34,7 +34,8 @@ internal class FunctionLibrary(val functions: List<PersonalFunction> = emptyList
         .sortedBy { it.name }.toList()
 
     fun save(function: PersonalFunction): FunctionLibrary {
-        validateIdentity(function)
+        validateIdentity(function, allowLegacyReserved = function.name in com.example.calcstudiopro.domain.ComplexFunctions.names &&
+            functions.any { it.id == function.id && it.name == function.name })
         require(functions.none { it.name == function.name && it.id != function.id }) { "Ce nom existe déjà." }
         return FunctionLibrary(functions.filterNot { it.id == function.id } + function)
     }
@@ -47,7 +48,8 @@ internal val nativeFunctionNames = setOf(
     "sin", "cos", "tan", "asin", "acos", "atan", "ln", "log", "exp", "sqrt", "cbrt",
     "abs", "floor", "ceil", "sign", "pow", "root", "min", "max",
     "IF", "SUM", "PROD", "ITERATE", "ACC", "AND", "OR", "NOT", "TRUE", "FALSE", "APPROX"
-) + com.example.calcstudiopro.domain.PersonalPrimitives.names + com.example.calcstudiopro.domain.ListPrimitives.reserved
+) + com.example.calcstudiopro.domain.PersonalPrimitives.names + com.example.calcstudiopro.domain.ListPrimitives.reserved +
+    com.example.calcstudiopro.domain.ComplexFunctions.names
 internal val logicReservedNames = setOf("TRUE", "FALSE", "AND", "OR", "NOT", "IF", "APPROX")
 internal val algorithmReservedNames = setOf("SUM", "PROD", "ITERATE", "ACC") + com.example.calcstudiopro.domain.PersonalPrimitives.names
 internal val personalReservedNames = logicReservedNames + algorithmReservedNames + com.example.calcstudiopro.domain.ListPrimitives.reserved
@@ -56,7 +58,8 @@ private val identifier = Regex("[A-Za-z_][A-Za-z0-9_]*")
 internal fun validateIdentity(function: PersonalFunction, allowLegacyReserved: Boolean = false) {
     require(function.id.isNotBlank()) { "Identifiant manquant." }
     require(identifier.matches(function.name)) { "Nom invalide. Utilisez des lettres, chiffres et underscores, sans chiffre initial." }
-    require(function.name !in nativeFunctionNames || allowLegacyReserved && function.name in personalReservedNames) { "Ce nom est réservé à une fonction native." }
+    require(function.name !in nativeFunctionNames || allowLegacyReserved &&
+        (function.name in personalReservedNames || function.name in com.example.calcstudiopro.domain.ComplexFunctions.names)) { "Ce nom est réservé à une fonction native." }
     require(function.parameters.all(identifier::matches)) { "Un paramètre est invalide." }
     require(function.parameters.distinct().size == function.parameters.size) { "Les paramètres doivent être uniques." }
     require(allowLegacyReserved || function.parameters.none { it in personalReservedNames }) { "Un paramètre utilise un mot réservé." }

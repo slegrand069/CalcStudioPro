@@ -10,6 +10,7 @@ import com.example.calcstudiopro.history.domain.HistoryValueTypes
 import com.example.calcstudiopro.history.domain.NewHistoryEntry
 import com.example.calcstudiopro.history.domain.HistoryDatum
 import com.example.calcstudiopro.history.domain.HistoryStructuredData
+import com.example.calcstudiopro.domain.complex
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -22,6 +23,24 @@ data class HistoryUiState(
 )
 
 class HistoryViewModel(private val repository: HistoryRepository) : ViewModel() {
+    internal fun recordComplexCalculation(expression: String, display: String,
+        value: com.example.calcstudiopro.domain.ComplexNumber?,
+        list: com.example.calcstudiopro.domain.NumericList?, angle: String) {
+        val snapshot = list?.let { (0 until it.size).map { index -> it.scalar(index).complex() } }
+        viewModelScope.launch {
+            runCatching {
+                repository.add(NewHistoryEntry(
+                    sourceMode = HistoryModes.SCIENTIFIC_CALCULATOR, description = expression,
+                    displayResult = display,
+                    reusableValue = value?.let { "${it.re.toRawBits()}:${it.im.toRawBits()}" },
+                    reusableValueType = value?.let { HistoryValueTypes.COMPLEX },
+                    structuredData = HistoryStructuredData(operation = "Calculatrice · CPLX",
+                        inputs = listOf(HistoryDatum("Expression", expression)),
+                        complexResult = value, complexList = snapshot, numericDomain = "CPLX", angleUnit = angle)
+                ))
+            }.onFailure(::showError)
+        }
+    }
     private val mutableState = MutableStateFlow(HistoryUiState())
     val state: StateFlow<HistoryUiState> = mutableState.asStateFlow()
 

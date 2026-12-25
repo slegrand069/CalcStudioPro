@@ -588,6 +588,7 @@ private fun TestFunction(function: PersonalFunction, context: PersonalFunctionEv
                         when (it) {
                             is ScientificValue.BooleanValue -> if (it.value) "TRUE" else "FALSE"
                             is ScientificValue.Number -> formatResult(it.number())
+                            is ScientificValue.ComplexValue -> com.example.calcstudiopro.complexDisplay(it.value)
                             is ScientificValue.Expression -> error("Expression non évaluée")
                             is ScientificValue.ListValue -> listPreview(it.values)
                         }

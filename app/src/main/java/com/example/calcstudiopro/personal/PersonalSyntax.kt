@@ -56,7 +56,7 @@ internal fun personalSyntaxSpans(source: String, parameters: List<String>): List
             text.startsWith("//") -> SyntaxKind.COMMENT
             text.first().isDigit() || text.first() == '.' -> SyntaxKind.NUMBER
             text in parameters || index in declarations || (active[text] ?: 0) > 0 -> SyntaxKind.LOCAL
-            text in personalReservedNames -> SyntaxKind.KEYWORD
+            text == "ⅈ" || text in personalReservedNames || text in com.example.calcstudiopro.domain.ComplexFunctions.names -> SyntaxKind.KEYWORD
             text.first().isLetter() && tokens.getOrNull(index + 1)?.value == "(" -> SyntaxKind.CALL
             else -> null
         }

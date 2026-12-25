@@ -26,8 +26,10 @@ internal class ParsedFunctionDependencies(
     private fun calls(function: PersonalFunction): List<CalculatorEngine.CallSite>? {
         if (function.parameters.any { it in personalReservedNames }) return null
         val calls = engine.analyzeCalls(function.definition, function.parameters, context) ?: return null
-        val native = setOf("ln", "log", "exp", "sqrt", "sin", "cos", "tan", "asin", "acos", "atan", "pow", "IF", "APPROX") + algorithmReservedNames + com.example.calcstudiopro.domain.ListPrimitives.reserved
-        return calls.takeIf { list -> list.all { it.name in native || library.findByName(it.name) != null } }
+        val native = setOf("ln", "log", "exp", "sqrt", "sin", "cos", "tan", "asin", "acos", "atan", "pow", "IF", "APPROX") + algorithmReservedNames + com.example.calcstudiopro.domain.ListPrimitives.reserved + com.example.calcstudiopro.domain.ComplexFunctions.names
+        return calls.takeIf { list -> list.all { it.name in native ||
+            it.name.startsWith("CSP.") && it.name.removePrefix("CSP.") in com.example.calcstudiopro.domain.ComplexFunctions.names ||
+            library.findByName(it.name) != null } }
     }
 
     override fun analyze(functionId: String): DependencyAnalysis {
@@ -63,7 +65,8 @@ internal data class PersonalFunctionEvaluationContext(
     val functions: PersonalFunctionLookup,
     val memories: Map<Char, CalculatorValue>,
     val angleUnit: AngleUnit,
-    val budget: CalculationBudget = CalculationBudget()
+    val budget: CalculationBudget = CalculationBudget(),
+    val domain: com.example.calcstudiopro.domain.NumericDomain = com.example.calcstudiopro.domain.NumericDomain.REAL
 )
 
 internal interface PersonalFunctionEvaluator {

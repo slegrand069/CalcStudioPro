@@ -57,7 +57,7 @@ class CalculatorMemoriesTest {
             java.lang.Double.doubleToRawLongBits((restored.values['x'] as CalculatorValue.Decimal).value))
         assertNull(CalculatorMemoryCodec.decode("1\n").ans)
         assertEquals(CalculatorMemories(), CalculatorMemoryCodec.decode("1\n"))
-        assertThrows(IllegalArgumentException::class.java) { CalculatorMemoryCodec.decode("2\nx=i:1") }
+        assertThrows(IllegalArgumentException::class.java) { CalculatorMemoryCodec.decode("3\nx=i:1") }
         assertThrows(IllegalArgumentException::class.java) { CalculatorMemoryCodec.decode("1\nx=i:1\nx=i:2") }
     }
 

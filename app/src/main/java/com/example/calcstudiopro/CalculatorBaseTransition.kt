@@ -5,6 +5,7 @@ import com.example.calcstudiopro.domain.CalculatorEngine
 import com.example.calcstudiopro.domain.NumberBase
 import com.example.calcstudiopro.domain.ProgrammerCalculatorEngine
 import com.example.calcstudiopro.domain.ProgrammerExpressionConverter
+import com.example.calcstudiopro.domain.NumericDomain
 import java.math.BigDecimal
 
 internal sealed interface BaseRepresentation {
@@ -17,17 +18,21 @@ internal data class RetainedCalculation(
     val value: CalculatorValue,
     val sourceExpression: String,
     val sourceBase: NumberBase,
-    val boolean: Boolean? = null
+    val boolean: Boolean? = null,
+    val numericDomain: NumericDomain = NumericDomain.REAL,
+    val angleUnit: AngleUnit = AngleUnit.DEGREES
 )
 
 internal fun representInBase(value: CalculatorValue, base: NumberBase): BaseRepresentation {
     if (base == NumberBase.DEC) return when (value) {
         is CalculatorValue.Decimal -> BaseRepresentation.Exact(formatResult(value.value))
         is CalculatorValue.Integer -> BaseRepresentation.Exact(value.value.toString())
+        is CalculatorValue.Complex -> BaseRepresentation.Exact(complexDisplay(value.value))
     }
     val number = when (value) {
         is CalculatorValue.Integer -> return BaseRepresentation.Exact(formatProgrammerResultForDisplay(value.value, base))
         is CalculatorValue.Decimal -> value.value
+        is CalculatorValue.Complex -> if (value.value.isReal) value.value.re else return BaseRepresentation.Capacity
     }
     if (!number.isFinite()) return BaseRepresentation.Capacity
     val integer = try {
@@ -46,6 +51,7 @@ internal fun continuationExpression(value: CalculatorValue, base: NumberBase): S
             is BaseRepresentation.Exact -> when (value) {
                 is CalculatorValue.Integer -> value.value
                 is CalculatorValue.Decimal -> BigDecimal(value.value).longValueExact()
+                is CalculatorValue.Complex -> if (value.value.isReal) runCatching { BigDecimal(value.value.re).longValueExact() }.getOrNull() ?: return null else return null
             }
             else -> return null
         }
@@ -57,6 +63,7 @@ internal fun continuationExpression(value: CalculatorValue, base: NumberBase): S
             if (BigDecimal(value.value.toDouble()).toBigIntegerExact() != value.value.toBigInteger()) null
             else value.value.toString()
         }
+        is CalculatorValue.Complex -> complexCanonical(value.value)
     }
 }
 
@@ -68,6 +75,7 @@ internal fun RetainedCalculation.expressionIn(base: NumberBase, angle: AngleUnit
         ProgrammerExpressionConverter().convertExact(sourceExpression, sourceBase, base)
     }.getOrNull() ?: return fallback
     val matches = when (val source = value) {
+        is CalculatorValue.Complex -> false
         is CalculatorValue.Decimal -> if (base == NumberBase.DEC) {
             runCatching { CalculatorEngine().evaluate(candidate, angle) == source.value }.getOrDefault(false)
         } else {

@@ -42,14 +42,14 @@ private fun CalculatorValue.isValid(): Boolean = this !is CalculatorValue.Decima
 /** Storage uses integer digits and the raw IEEE 754 bits of decimal values. */
 internal object CalculatorMemoryCodec {
     fun encode(state: CalculatorMemories): String = buildList {
-        add("1")
+        add("2")
         state.letters.forEach { add("$it=${encodeValue(state.values.getValue(it))}") }
         state.ans?.let { add("ans=${encodeValue(it)}") }
     }.joinToString("\n")
 
     fun decode(text: String): CalculatorMemories {
         val lines = text.lineSequence().map(String::trim).filter(String::isNotEmpty).iterator()
-        require(lines.hasNext() && lines.next() == "1") { "Version des mémoires inconnue" }
+        require(lines.hasNext() && lines.next() in setOf("1", "2")) { "Version des mémoires inconnue" }
         var state = CalculatorMemories()
         val seen = mutableSetOf<String>()
         while (lines.hasNext()) {
@@ -68,11 +68,18 @@ internal object CalculatorMemoryCodec {
     private fun encodeValue(value: CalculatorValue): String = when (value) {
         is CalculatorValue.Integer -> "i:${value.value}"
         is CalculatorValue.Decimal -> "d:${java.lang.Double.doubleToRawLongBits(value.value)}"
+        is CalculatorValue.Complex -> "c:${value.value.re.toRawBits()}:${value.value.im.toRawBits()}"
     }
 
     private fun decodeValue(text: String): CalculatorValue = when {
         text.startsWith("i:") -> CalculatorValue.Integer(text.substring(2).toLong())
         text.startsWith("d:") -> CalculatorValue.Decimal(java.lang.Double.longBitsToDouble(text.substring(2).toLong()))
+        text.startsWith("c:") -> {
+            val parts = text.split(':')
+            require(parts.size == 3)
+            CalculatorValue.Complex(com.example.calcstudiopro.domain.ComplexNumber(
+                Double.fromBits(parts[1].toLong()), Double.fromBits(parts[2].toLong())))
+        }
         else -> throw IllegalArgumentException("Valeur de mémoire invalide")
     }
 }
@@ -110,4 +117,5 @@ internal fun memoryInsertion(value: CalculatorValue, base: com.example.calcstudi
 internal fun memoryDisplay(value: CalculatorValue): String = when (value) {
     is CalculatorValue.Integer -> value.value.toString()
     is CalculatorValue.Decimal -> BigDecimal.valueOf(value.value).stripTrailingZeros().toString().replace('.', ',')
+    is CalculatorValue.Complex -> complexDisplay(value.value)
 }

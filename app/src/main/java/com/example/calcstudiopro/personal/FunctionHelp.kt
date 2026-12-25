@@ -22,6 +22,9 @@ internal val functionHelpSections = listOf(
             "2+3*4 ; (2+3)*4", "14 ; 20")
     )),
     FunctionHelpSection("Maths", listOf(
+        entry("Nombres complexes", "ⅈ, CPLX(re,im), POLAR(r,angle), RE(z), IM(z), CONJ(z), ABS(z), ARG(z)",
+            "Activez CPLX dans la palette de la calculatrice. Le symbole ⅈ est distinct des variables i et I. ARG(0) est indéfini. DEG/RAD gouverne POLAR, ARG et les fonctions trigonométriques. Les logarithmes et exponentielles utilisent les radians. Les fonctions complexes suivent leur branche principale.",
+            "CPLX(2,3)*CONJ(CPLX(2,3))", "13"),
         entry("Opérations", "a+b, a-b, a*b, a/b, a^b, a!, a%, a‰, a⊘b",
             "Les signes × et ÷ sont aussi acceptés. ! calcule la factorielle, % et ‰ divisent par 100 et 1 000. ⊘ donne le quotient euclidien.",
             "5!+50%", "120,5"),

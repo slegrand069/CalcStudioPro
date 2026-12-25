@@ -19,10 +19,13 @@ internal fun NumericListDialog(values: List<Double>, onClose: () -> Unit) {
         text = {
             if (values.isEmpty()) Text("LIST() — Liste vide", Modifier.testTag("numeric-list-empty"))
             else LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp).testTag("numeric-list-values")) {
-                itemsIndexed(values) { index, value ->
+                items(values.size) { index ->
+                    val scalar = (values as? com.example.calcstudiopro.domain.NumericList)?.scalar(index)
                     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text("${index + 1}", Modifier.width(48.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(formatResult(value), fontFamily = FontFamily.Monospace)
+                        Text(if (scalar is com.example.calcstudiopro.domain.ScientificValue.ComplexValue)
+                            com.example.calcstudiopro.complexDisplay(scalar.value) else formatResult(values[index]),
+                            fontFamily = FontFamily.Monospace)
                     }
                 }
             }

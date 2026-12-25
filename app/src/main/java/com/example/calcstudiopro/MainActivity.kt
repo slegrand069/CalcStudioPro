@@ -26,6 +26,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.rememberScrollState
@@ -54,6 +56,8 @@ import com.example.calcstudiopro.domain.CalculatorEngine
 import com.example.calcstudiopro.personal.NumericListDialog
 import com.example.calcstudiopro.personal.listPreview
 import com.example.calcstudiopro.domain.ScientificValue
+import com.example.calcstudiopro.domain.NumericDomain
+import com.example.calcstudiopro.domain.ComplexForm
 import com.example.calcstudiopro.domain.EuclideanDivision
 import com.example.calcstudiopro.domain.EuclideanComponent
 import com.example.calcstudiopro.domain.EuclideanResult
@@ -189,6 +193,9 @@ class MainActivity : ComponentActivity() {
                                 onOpenModeSelector = { isModeSelectorVisible = true },
                                 onCalculationValidated = historyViewModel::recordScientificCalculation,
                                 onListValidated = historyViewModel::recordListCalculation,
+                                onComplexValidated = { source, display, value, list, angle ->
+                                    historyViewModel.recordComplexCalculation(source, display, value, list, angle)
+                                },
                                 recalledInput = pendingCalculatorInput,
                                 onRecalledInputConsumed = { pendingCalculatorInput = null },
                                 initialAngleUnit = appSettings.settings.angleUnit,
@@ -418,7 +425,8 @@ internal fun CalculatorScreen(
     onResultPresentationChange: (ResultPresentation) -> Unit = {},
     memoryStore: CalculatorMemoryStore? = null,
     personalStore: PersonalFunctionStore? = null,
-    onListValidated: (String, String, List<Double>) -> Unit = { _, _, _ -> }
+    onListValidated: (String, String, List<Double>) -> Unit = { _, _, _ -> },
+    onComplexValidated: (String, String, com.example.calcstudiopro.domain.ComplexNumber?, com.example.calcstudiopro.domain.NumericList?, String) -> Unit = { _, _, _, _, _ -> }
 ) {
     val colors = MaterialTheme.colorScheme
     val engine = remember { CalculatorEngine() }
@@ -441,6 +449,11 @@ internal fun CalculatorScreen(
     var isRadians by rememberSaveable { mutableStateOf(initialAngleUnit == AngleUnit.RADIANS) }
     var isScientific by rememberSaveable { mutableStateOf(initialNotation == CalculatorNotation.SCIENTIFIC) }
     val context = LocalContext.current
+    val complexPreferences = remember(context) { context.getSharedPreferences("complex_presentation", android.content.Context.MODE_PRIVATE) }
+    var numericDomain by remember { mutableStateOf(if (complexPreferences.getBoolean("enabled", false)) NumericDomain.CPLX else NumericDomain.REAL) }
+    var complexForm by remember { mutableStateOf(runCatching { ComplexForm.valueOf(complexPreferences.getString("form", "") ?: "") }.getOrDefault(ComplexForm.CARTESIAN)) }
+    var complexPalette by remember { mutableStateOf(false) }
+    var pendingComplexRecall by remember { mutableStateOf<CalculatorValue.Complex?>(null) }
     val store = remember(context, memoryStore) { memoryStore ?: PreferencesCalculatorMemoryStore(context) }
     val initialMemories = remember(store) { runCatching { store.load() } }
     var memories by remember(store) { mutableStateOf(initialMemories.getOrDefault(CalculatorMemories())) }
@@ -478,6 +491,10 @@ internal fun CalculatorScreen(
 
     LaunchedEffect(recalledInput?.id) {
         val request = recalledInput ?: return@LaunchedEffect
+        if (request.expression.startsWith("CPLX(") || request.expression.startsWith("CSP.CPLX(")) {
+            numericDomain = NumericDomain.CPLX
+            complexPreferences.edit().putBoolean("enabled", true).apply()
+        }
         expression = request.expression
         cursor = expression.length
         errorMessage = null
@@ -500,18 +517,20 @@ internal fun CalculatorScreen(
 
     val angleUnit = if (isRadians) AngleUnit.RADIANS else AngleUnit.DEGREES
 
-    val personalContext = remember(personalLibrary, memories.values, angleUnit, calculationBudget) {
-        PersonalFunctionEvaluationContext(personalLibrary, memories.values, angleUnit, calculationBudget)
+    val personalContext = remember(personalLibrary, memories.values, angleUnit, calculationBudget, numericDomain) {
+        PersonalFunctionEvaluationContext(personalLibrary, memories.values, angleUnit, calculationBudget, numericDomain)
     }
     val runner = rememberCalculationRunner()
     val plan = remember(expression, personalLibrary) { calculationPlan(expression, personalLibrary) }
+    var validatedNumericList by remember(expression) { mutableStateOf<com.example.calcstudiopro.domain.NumericList?>(null) }
     var personalPreview by remember(expression, personalContext, numberBase) {
         mutableStateOf<com.example.calcstudiopro.domain.CalculationEvaluation<ScientificValue>?>(null)
     }
     var validating by remember(expression, personalContext, numberBase) { mutableStateOf(false) }
     DisposableEffect(expression, personalContext, numberBase) { onDispose { runner.cancel() } }
-    LaunchedEffect(expression, personalContext, numberBase, plan, validating) {
-        if (numberBase == NumberBase.DEC && plan.hasCalls && !plan.explicit && !validating) {
+    LaunchedEffect(expression, personalContext, numberBase, plan, validating, validatedNumericList, retainedCalculation) {
+        if (numberBase == NumberBase.DEC && plan.hasCalls && !plan.explicit && !validating &&
+            validatedNumericList == null && retainedCalculation == null) {
             kotlinx.coroutines.delay(100)
             val job = coroutineContext[kotlinx.coroutines.Job]!!
             personalPreview = withContext(Dispatchers.Default) {
@@ -522,18 +541,20 @@ internal fun CalculatorScreen(
             }
         }
     }
-    val fastEvaluation = remember(expression, personalContext, numberBase, plan) {
-        if (numberBase != NumberBase.DEC || expression.isBlank() || plan.hasCalls) null
+    val fastEvaluation = remember(expression, personalContext, numberBase, plan, validatedNumericList, retainedCalculation) {
+        if (numberBase != NumberBase.DEC || expression.isBlank() || plan.hasCalls ||
+            validatedNumericList != null || retainedCalculation != null) null
         else runCatching {
             engine.evaluatePersonalTyped(expression, personalContext)
         }.getOrNull()
     }
     val decimalEvaluation = if (plan.hasCalls) personalPreview else fastEvaluation
-    val listResult = (decimalEvaluation?.scalar as? ScientificValue.ListValue)?.values
+    val listResult = validatedNumericList ?: (decimalEvaluation?.scalar as? ScientificValue.ListValue)?.values
     var showList by remember(expression) { mutableStateOf(false) }
-    var completedListResult by remember(expression, personalContext, numberBase) { mutableStateOf(false) }
+    var completedListResult by remember(expression, numberBase) { mutableStateOf(false) }
     if (showList && listResult != null) NumericListDialog(listResult) { showList = false }
-    val decimalResult = decimalEvaluation?.scalar?.takeUnless { it is ScientificValue.ListValue }?.number()
+    val previewComplex = (decimalEvaluation?.scalar as? ScientificValue.ComplexValue)?.value
+    val decimalResult = decimalEvaluation?.scalar?.takeUnless { it is ScientificValue.ListValue || it is ScientificValue.ComplexValue }?.number()
     val booleanResult = (decimalEvaluation?.scalar as? ScientificValue.BooleanValue)?.value
     val integerResult = remember(expression, numberBase) {
         if (numberBase == NumberBase.DEC || expression.isBlank()) null
@@ -574,6 +595,7 @@ internal fun CalculatorScreen(
         when (val value = it.value) {
             is CalculatorValue.Decimal -> value.value
             is CalculatorValue.Integer -> value.value.toDouble()
+            is CalculatorValue.Complex -> null
         }
     } ?: decimalResultOverride ?: decimalResult
 
@@ -581,6 +603,7 @@ internal fun CalculatorScreen(
         when (val value = it.value) {
             is CalculatorValue.Integer -> value.value
             is CalculatorValue.Decimal -> runCatching { BigDecimal(value.value).longValueExact() }.getOrNull()
+            is CalculatorValue.Complex -> if (value.value.isReal) runCatching { BigDecimal(value.value.re).longValueExact() }.getOrNull() else null
         }
     } ?: integerResultOverride ?: integerResult
 
@@ -597,6 +620,11 @@ internal fun CalculatorScreen(
 
     fun cycleNumberBase() {
         if (listResult != null) return
+        val currentComplex = (retainedCalculation?.value as? CalculatorValue.Complex)?.value ?: previewComplex
+        if (numberBase == NumberBase.DEC && currentComplex != null && !currentComplex.isReal) {
+            errorMessage = "Une valeur non réelle ne peut pas être convertie en base entière"
+            return
+        }
         temporaryPresentation = null
         val nextBase = when (numberBase) {
             NumberBase.DEC -> NumberBase.BIN
@@ -667,7 +695,7 @@ internal fun CalculatorScreen(
 
     fun endsWithOperand(value: String): Boolean = value.lastOrNull()?.let { character ->
         numberBase.accepts(character.uppercaseChar()) ||
-            (numberBase == NumberBase.DEC && character in listOf('π', 'e', '%', '‰')) ||
+            (numberBase == NumberBase.DEC && character in listOf('π', 'e', '%', '‰', 'ⅈ')) ||
             character in listOf(')', '!')
     } == true
 
@@ -688,12 +716,16 @@ internal fun CalculatorScreen(
     }
 
     fun startsOperand(value: String): Boolean = value.firstOrNull()?.let {
-        numberBase.accepts(it.uppercaseChar()) || it in listOf('(', 'π') ||
+        numberBase.accepts(it.uppercaseChar()) || it in listOf('(', 'π', 'ⅈ') ||
             (numberBase == NumberBase.DEC && (it == 'e' ||
                 Regex("^[A-Za-z_][A-Za-z0-9_]*\\s*\\(").containsMatchIn(value)))
     } == true
 
     fun insertStoredValue(value: CalculatorValue): Boolean {
+        if (value is CalculatorValue.Complex && !value.value.isReal && numericDomain == NumericDomain.REAL) {
+            pendingComplexRecall = value
+            return false
+        }
         val token = memoryInsertion(value, numberBase)
         if (token == null) {
             errorMessage = "Valeur incompatible avec cette base"
@@ -824,12 +856,16 @@ internal fun CalculatorScreen(
         }
 
         val activeFunction = frames.lastOrNull() ?: return false
-        val count = if (activeFunction.name == "pow") 2
+        val count = if (activeFunction.name in setOf("pow", "CPLX", "POLAR", "CSP.CPLX", "CSP.POLAR")) 2
             else activeFunction.name?.let { personalLibrary.findByName(it)?.parameters?.size } ?: 0
         return activeFunction.separators < count - 1 && endsWithOperand(value)
     }
 
     fun onKeyAtEnd(rawKey: String) {
+        if (rawKey == "COMPLEX") {
+            complexPalette = true
+            return
+        }
         if (rawKey == "FUNC") {
             if (numberBase == NumberBase.DEC) {
                 personalLibraryOpen = true
@@ -897,10 +933,16 @@ internal fun CalculatorScreen(
                         val value = when (val v = retained.value) {
                             is CalculatorValue.Decimal -> v.value
                             is CalculatorValue.Integer -> v.value.toDouble()
+                            is CalculatorValue.Complex -> v.value.re
                         }
                         val source = if (retained.sourceBase == NumberBase.DEC) retained.sourceExpression
                             else continuationExpression(retained.value, NumberBase.DEC)!!
-                        onCalculationValidated(source, if (isScientific) formatEngineeringResult(value) else formatResult(value), value)
+                        if (retained.value !is CalculatorValue.Complex)
+                            onCalculationValidated(source, if (isScientific) formatEngineeringResult(value) else formatResult(value), value)
+                        else {
+                            val z = (retained.value as CalculatorValue.Complex).value
+                            onComplexValidated(source, complexDisplay(z, complexForm, retained.angleUnit), z, null, retained.angleUnit.name)
+                        }
                     }
                     errorMessage = null
                     validateAns(retained.value)
@@ -1139,10 +1181,20 @@ internal fun CalculatorScreen(
                                     personalPreview = evaluation
                                     val typed = evaluation.scalar
                                     completedIntegerResult = null
-                                    if (typed is ScientificValue.ListValue) {
-                                        completedListResult = true
+                                    if (typed is ScientificValue.ComplexValue) {
+                                        val value = CalculatorValue.Complex(typed.value)
+                                        retainedCalculation = RetainedCalculation(value, source, NumberBase.DEC,
+                                            numericDomain = snapshot.domain, angleUnit = snapshot.angleUnit)
                                         completedDecimalResult = null
-                                        onListValidated(source, listPreview(typed.values), typed.values)
+                                        validateAns(value)
+                                        onComplexValidated(source, complexDisplay(typed.value, complexForm, angleUnit), typed.value, null, angleUnit.name)
+                                    } else if (typed is ScientificValue.ListValue) {
+                                        completedListResult = true
+                                        validatedNumericList = typed.values
+                                        completedDecimalResult = null
+                                        if ((0 until typed.values.size).any { typed.values.scalar(it) is ScientificValue.ComplexValue })
+                                            onComplexValidated(source, listPreview(typed.values), null, typed.values, angleUnit.name)
+                                        else onListValidated(source, listPreview(typed.values), typed.values)
                                     } else {
                                         val value = typed.number()
                                         completedDecimalResult = value
@@ -1166,6 +1218,18 @@ internal fun CalculatorScreen(
                         if (numberBase == NumberBase.DEC) {
                             val sourceExpression = expression
                             val typedResult = engine.evaluatePersonalTyped(sourceExpression, personalContext).scalar
+                            if (typedResult is ScientificValue.ComplexValue) {
+                                val value = CalculatorValue.Complex(typedResult.value)
+                                retainedCalculation = RetainedCalculation(value, sourceExpression, NumberBase.DEC,
+                                    numericDomain = personalContext.domain, angleUnit = personalContext.angleUnit)
+                                completedDecimalResult = null
+                                completedIntegerResult = null
+                                validateAns(value)
+                                onComplexValidated(sourceExpression, complexDisplay(typedResult.value, complexForm, angleUnit),
+                                    typedResult.value, null, angleUnit.name)
+                                errorMessage = null
+                                return
+                            }
                             val validatedResult = typedResult.number()
                             completedDecimalResult = validatedResult
                             completedIntegerResult = null
@@ -1198,6 +1262,10 @@ internal fun CalculatorScreen(
                         completedIntegerResult = null
                         errorMessage = when (e.message) {
                             "Division par zéro" -> "Division par zéro impossible"
+                            "Racine carrée invalide", "Logarithme invalide", "Arcsinus invalide",
+                            "Arccosinus invalide", "Tangente indéfinie", "Résultat non fini",
+                            "Mode CPLX requis", "Argument de zéro indéfini", "Puissance de zéro invalide",
+                            "Valeur réelle attendue. Utilisez RE, IM ou ABS" -> e.message
                             else -> "Syntaxe incorrecte"
                         }
                     } catch (e: Exception) {
@@ -1384,6 +1452,81 @@ internal fun CalculatorScreen(
     )
     val keys = if (numberBase == NumberBase.DEC) decimalKeys else programmerKeys
 
+    if (complexPalette) {
+        AlertDialog(onDismissRequest = { complexPalette = false }, title = { Text("Nombres complexes") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = {
+                        numericDomain = if (numericDomain == NumericDomain.REAL) NumericDomain.CPLX else NumericDomain.REAL
+                        complexPreferences.edit().putBoolean("enabled", numericDomain == NumericDomain.CPLX).apply()
+                    }) { Text("Domaine · ${numericDomain.name} ↻") }
+                    TextButton(onClick = {
+                        complexForm = ComplexForm.entries[(complexForm.ordinal + 1) % ComplexForm.entries.size]
+                        complexPreferences.edit().putString("form", complexForm.name).apply()
+                    }) { Text("Forme · ${complexForm.name} ↻") }
+                    if (numericDomain == NumericDomain.CPLX) {
+                        listOf("ⅈ", "CPLX(", "POLAR(", "RE(", "IM(", "ARG(", "CONJ(", "ABS(").chunked(3).forEach { row ->
+                            Row { row.forEach { token ->
+                                TextButton(onClick = {
+                                    complexPalette = false
+                                    if (prepareCursorEditing()) {
+                                        val position = cursor.coerceIn(0, expression.length)
+                                        val prefix = expression.substring(0, position)
+                                        val suffix = expression.substring(position)
+                                        val before = if (endsWithOperand(prefix)) "×" else ""
+                                        val after = if (token == "ⅈ" && startsOperand(suffix)) "×" else ""
+                                        val nativeToken = if (token.endsWith("(") &&
+                                            personalLibrary.findByName(token.dropLast(1)) != null) "CSP.$token" else token
+                                        expression = prefix + before + nativeToken + after + suffix
+                                        cursor = position + before.length + nativeToken.length
+                                    }
+                                }) { Text(token) }
+                            } }
+                        }
+                    }
+                    val z = (retainedCalculation?.value as? CalculatorValue.Complex)?.value ?: previewComplex
+                    if (z != null) {
+                        ComplexForm.entries.forEach { form ->
+                            Text("${form.name} · ${complexDisplay(z, form, angleUnit)}")
+                        }
+                        Text("Re = ${z.re} · Im = ${z.im} · |z| = ${runCatching { z.magnitude().toString() }.getOrDefault("hors limites")}")
+                        Text("Argument · " + if (z.isZero) "indéfini" else angleUnit.fromRadians(z.argument()).toString() +
+                            if (angleUnit == AngleUnit.DEGREES) "°" else " rad")
+                        Row {
+                            TextButton(onClick = {
+                                val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Complexe", complexCanonical(z)))
+                                complexPalette = false
+                            }) { Text("Copier") }
+                            TextButton(onClick = {
+                                numericDomain = NumericDomain.CPLX
+                                complexPreferences.edit().putBoolean("enabled", true).apply()
+                                retainedCalculation = null
+                                expression = complexCanonical(z)
+                                cursor = expression.length
+                                completedDecimalResult = null
+                                completedIntegerResult = null
+                                complexPalette = false
+                            }) { Text("Éditer") }
+                        }
+                    }
+                }
+            }, confirmButton = { TextButton(onClick = { complexPalette = false }) { Text("Fermer") } })
+    }
+    pendingComplexRecall?.let { value ->
+        AlertDialog(onDismissRequest = { pendingComplexRecall = null },
+            title = { Text("Passer en CPLX ?") },
+            text = { Text("Cette valeur contient une composante imaginaire.") },
+            confirmButton = { TextButton(onClick = {
+                numericDomain = NumericDomain.CPLX
+                complexPreferences.edit().putBoolean("enabled", true).apply()
+                pendingComplexRecall = null
+                panel = null
+                insertStoredValue(value)
+            }) { Text("Passer en CPLX") } },
+            dismissButton = { TextButton(onClick = { pendingComplexRecall = null }) { Text("Annuler") } })
+    }
+
     CalculationProgressDialog(runner) { errorMessage = "Calcul annulé" }
 
     if (personalLibraryOpen) {
@@ -1469,6 +1612,8 @@ internal fun CalculatorScreen(
                     verticalAlignment = Alignment.CenterVertically
                   ) {
                     val decimalBase = numberBase == NumberBase.DEC
+                    CalculatorIndicator(numericDomain.name, "calculator-complex-mode",
+                        enabled = decimalBase, indicatorWidth = 44.dp) { complexPalette = true }
                     CalculatorIndicator(
                         if (isRadians) "RAD" else "DEG",
                         "calculator-angle-toggle",
@@ -1597,6 +1742,10 @@ internal fun CalculatorScreen(
                     } else null
                     val resultText = if (listResult != null) {
                         listPreview(listResult)
+                    } else if (numberBase == NumberBase.DEC && (retainedCalculation?.value as? CalculatorValue.Complex)?.value != null) {
+                        complexDisplay((retainedCalculation!!.value as CalculatorValue.Complex).value, complexForm, angleUnit)
+                    } else if (numberBase == NumberBase.DEC && previewComplex != null) {
+                        complexDisplay(previewComplex, complexForm, angleUnit)
                     } else if (displayedBoolean != null) {
                         if (displayedBoolean) "TRUE" else "FALSE"
                     } else if (retainedCalculation?.value is CalculatorValue.Integer && numberBase == NumberBase.DEC) {
