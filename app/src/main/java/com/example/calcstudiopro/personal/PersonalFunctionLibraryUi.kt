@@ -338,7 +338,7 @@ private fun PreviewFunction(f: PersonalFunction, onBack: () -> Unit) {
 }
 
 private enum class ToolCategory(val label: String) {
-    PARAMETERS("Paramètres"), MATHS("Maths"), LOGIC("Logique"), ITERATIONS("Itérations"), REFERENCES("Fonctions et mémoires")
+    PARAMETERS("Paramètres"), MATHS("Maths"), LOGIC("Logique"), ITERATIONS("Itérations"), LISTS("Listes et liaisons"), REFERENCES("Fonctions et mémoires")
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -352,6 +352,7 @@ private fun FunctionEditor(
     onSave: (PersonalFunction) -> Unit
 ) {
     val initial = page.draft
+    val syntaxColors = MaterialTheme.colorScheme
     var name by remember(initial.id) { mutableStateOf(initial.name) }
     var parameters by remember(initial.id) { mutableStateOf(initial.parameters.joinToString(", ")) }
     var description by remember(initial.id) { mutableStateOf(initial.description) }
@@ -377,7 +378,7 @@ private fun FunctionEditor(
     val toolbar: @Composable () -> Unit = {
         FunctionToolbar(category, { category = it }, draft().parameters, evaluationContext,
             { insert(it, when {
-                it.startsWith("SUM(i,") || it.startsWith("PROD(i,") || it.startsWith("ITERATE(i,") -> it.indexOf(',') + 1
+                it.startsWith("SUM(i,") || it.startsWith("PROD(i,") || it.startsWith("ITERATE(i,") || it.startsWith("COLLECT(i,") -> it.indexOf(',') + 1
                 it.contains(',') && it.contains('(') -> it.indexOf('(') + 1
                 else -> it.length
             }) },
@@ -401,7 +402,10 @@ private fun FunctionEditor(
                     modifier = Modifier.fillMaxWidth().testTag("personal-definition"), minLines = 6,
                     textStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 15.sp,
                         color = MaterialTheme.colorScheme.onSurface),
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary))
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    visualTransformation = remember(draft().parameters, syntaxColors) {
+                        PersonalSyntaxTransformation(draft().parameters, syntaxColors)
+                    })
             }
             if (!imeVisible) {
                 Spacer(Modifier.height(14.dp))
@@ -424,7 +428,7 @@ private fun FunctionEditor(
         }
     }
     if (help) AlertDialog(onDismissRequest = { help = false }, title = { Text("Éditeur de fonction") },
-        text = { Text("Séparez les paramètres par des virgules. La définition est conservée telle quelle. Tester permet de vérifier le brouillon sans l’enregistrer.") },
+        text = { Column(Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState())) { Text(PERSONAL_LIST_HELP) } },
         confirmButton = { TextButton(onClick = { help = false }) { Text("Fermer") } })
     if (testing) FullPage(onBack = { testing = false }) {
         TestFunction(draft(), evaluationContext) { testing = false }
@@ -455,7 +459,8 @@ private fun FunctionToolbar(
                 "MOD(,)", "QUOT(,)", "FLOOR(", "CEIL(", "TRUNC(", "ROUND(", "GCD(,)", "LCM(,)",
                 "ISINT(", "ISPRIME(", "COMB(,)", "PERM(,)", "ATAN2(,)")
             ToolCategory.ITERATIONS -> listOf("SUM(i,,,)", "SUM(i,,,,)", "PROD(i,,,)", "PROD(i,,,,)",
-                "ITERATE(i,,,,)", "ITERATE(i,,,,,)", "ACC")
+                "ITERATE(i,,,,)", "ITERATE(i,,,,,)", "WHILE(,,)", "ACC")
+            ToolCategory.LISTS -> listOf("LIST()", "LIST(,)", "APPEND(,)", "GET(,)", "SIZE(", "LET(,,)", "COLLECT(i,,,)", "COLLECT(i,,,,)", "COLLECT(i,,,,,)")
             ToolCategory.LOGIC -> listOf("TRUE", "FALSE", "=", "≠", "<", ">", "≤", "≥", "∧", "∨", "¬", "IF(,,)", "APPROX(,,)")
             else -> emptyList()
         }
@@ -496,6 +501,9 @@ private fun TestFunction(function: PersonalFunction, context: PersonalFunctionEv
         mutableStateOf(List(function.parameters.size) { "" })
     }
     var result by remember { mutableStateOf<Result<ScientificValue>?>(null) }
+    var showList by remember { mutableStateOf(false) }
+    val list = (result?.getOrNull() as? ScientificValue.ListValue)?.values
+    if (showList && list != null) NumericListDialog(list) { showList = false }
     val runner = rememberCalculationRunner()
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         PageHeader("Tester la fonction", onBack)
@@ -516,8 +524,8 @@ private fun TestFunction(function: PersonalFunction, context: PersonalFunctionEv
                 val inputs = arguments
                 runner.start(context.budget, { control ->
                     val engine = CalculatorEngine()
-                    val values = inputs.map { engine.evaluatePersonalTyped(it, context, control = control).scalar.number() }
-                    ScientificPersonalFunctionEvaluator().evaluateTyped(function, values, context, control).getOrThrow()
+                    val values = inputs.map { engine.evaluatePersonalTyped(it, context, control = control).scalar }
+                    ScientificPersonalFunctionEvaluator().evaluateTyped(function, emptyList(), context, control, typedArguments = values).getOrThrow()
                 }, { result = it })
             }, enabled = !runner.running, modifier = Modifier.fillMaxWidth().testTag("personal-test-calculate")) {
                 Text("Calculer")
@@ -533,9 +541,10 @@ private fun TestFunction(function: PersonalFunction, context: PersonalFunctionEv
                             is ScientificValue.BooleanValue -> if (it.value) "TRUE" else "FALSE"
                             is ScientificValue.Number -> formatResult(it.number())
                             is ScientificValue.Expression -> error("Expression non évaluée")
+                            is ScientificValue.ListValue -> listPreview(it.values)
                         }
                     }, { it.message ?: "Erreur de calcul" }),
-                        Modifier.testTag("personal-test-result"), fontFamily = FontFamily.Monospace)
+                        Modifier.testTag("personal-test-result").clickable(enabled = list != null) { showList = true }, fontFamily = FontFamily.Monospace)
                 }
             }
         }

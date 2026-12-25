@@ -7,12 +7,6 @@ import com.example.calcstudiopro.domain.ProgrammerCalculatorEngine
 import com.example.calcstudiopro.domain.ProgrammerExpressionConverter
 import java.math.BigDecimal
 
-/** The value survives every change of representation. */
-internal sealed interface CalculatorValue {
-    data class Decimal(val value: Double) : CalculatorValue
-    data class Integer(val value: Long) : CalculatorValue
-}
-
 internal sealed interface BaseRepresentation {
     data class Exact(val text: String) : BaseRepresentation
     data class Partial(val text: String) : BaseRepresentation

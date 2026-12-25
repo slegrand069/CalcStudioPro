@@ -55,6 +55,26 @@ class HistoryViewModel(private val repository: HistoryRepository) : ViewModel() 
         }
     }
 
+    fun recordListCalculation(expression: String, displayResult: String, values: List<Double>) {
+        val snapshot = values.toList()
+        viewModelScope.launch {
+            runCatching {
+                repository.add(NewHistoryEntry(
+                    sourceMode = HistoryModes.SCIENTIFIC_CALCULATOR,
+                    description = expression,
+                    displayResult = displayResult,
+                    reusableValue = null,
+                    reusableValueType = null,
+                    structuredData = HistoryStructuredData(
+                        operation = "Calculatrice · Liste",
+                        inputs = listOf(HistoryDatum("Expression", expression)),
+                        numericList = snapshot
+                    )
+                ))
+            }.onFailure(::showError)
+        }
+    }
+
     fun delete(id: Long) {
         viewModelScope.launch {
             runCatching { repository.delete(id) }.onFailure(::showError)

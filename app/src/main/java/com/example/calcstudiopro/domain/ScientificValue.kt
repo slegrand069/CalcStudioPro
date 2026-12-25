@@ -4,6 +4,7 @@ package com.example.calcstudiopro.domain
 internal sealed interface ScientificValue {
     data class Number(val value: Double) : ScientificValue
     data class BooleanValue(val value: Boolean) : ScientificValue
+    data class ListValue(val values: NumericList) : ScientificValue
     class Expression(val run: (Map<String, ScientificValue>) -> ScientificValue, val rootLoop: Boolean = false) : ScientificValue
 
     fun number(): Double {
@@ -11,10 +12,19 @@ internal sealed interface ScientificValue {
             is Number -> value
             is BooleanValue -> if (value) 1.0 else 0.0
             is Expression -> error("Expression non évaluée")
+            is ListValue -> throw PersonalCalculationException("Résultat scalaire requis : une liste a été obtenue")
         }
         require(result.isFinite()) { "Résultat non fini" }
         return result
     }
 
     fun condition(): Boolean = number() != 0.0
+
+    fun checked(): ScientificValue = apply {
+        when (this) {
+            is Number -> number()
+            is Expression -> error("Expression non évaluée")
+            else -> Unit
+        }
+    }
 }

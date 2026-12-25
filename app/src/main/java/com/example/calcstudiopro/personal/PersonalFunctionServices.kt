@@ -26,7 +26,7 @@ internal class ParsedFunctionDependencies(
     private fun calls(function: PersonalFunction): List<CalculatorEngine.CallSite>? {
         if (function.parameters.any { it in personalReservedNames }) return null
         val calls = engine.analyzeCalls(function.definition, function.parameters, context) ?: return null
-        val native = setOf("ln", "log", "exp", "sqrt", "sin", "cos", "tan", "asin", "acos", "atan", "pow", "IF", "APPROX") + algorithmReservedNames
+        val native = setOf("ln", "log", "exp", "sqrt", "sin", "cos", "tan", "asin", "acos", "atan", "pow", "IF", "APPROX") + algorithmReservedNames + com.example.calcstudiopro.domain.ListPrimitives.reserved
         return calls.takeIf { list -> list.all { it.name in native || library.findByName(it.name) != null } }
     }
 
@@ -82,7 +82,8 @@ internal class ScientificPersonalFunctionEvaluator : PersonalFunctionEvaluator {
 
     fun evaluateTyped(
         function: PersonalFunction, arguments: List<Double>, context: PersonalFunctionEvaluationContext,
-        control: CalculationControl = CalculationControl(context.budget)
+        control: CalculationControl = CalculationControl(context.budget),
+        typedArguments: List<ScientificValue>? = null
     ): Result<ScientificValue> = runCatching {
         // The working definition shadows its saved revision by ID during a test.
         val original = (context.functions as? FunctionLibrary)?.functions?.firstOrNull { it.id == function.id }
@@ -93,7 +94,7 @@ internal class ScientificPersonalFunctionEvaluator : PersonalFunctionEvaluator {
                 else -> context.functions.findByName(name)
             }
         }
-        CalculatorEngine().evaluatePersonalTyped("", context.copy(functions = overlay), function, arguments, control).scalar
+        CalculatorEngine().evaluatePersonalTyped("", context.copy(functions = overlay), function, arguments, control, typedArguments).scalar
     }
 }
 
@@ -109,7 +110,7 @@ internal data class PersonalCalculationPlan(val hasCalls: Boolean, val explicit:
 internal fun calculationPlan(expression: String, library: FunctionLibrary): PersonalCalculationPlan {
     val calls = Regex("""([A-Za-z_][A-Za-z0-9_]*)\s*\(""")
     val visited = mutableSetOf<String>()
-    val expensive = setOf("SUM", "PROD", "ITERATE", "ISPRIME", "COMB", "PERM", "GCD", "LCM")
+    val expensive = setOf("SUM", "PROD", "ITERATE", "WHILE", "COLLECT", "LIST", "APPEND", "ISPRIME", "COMB", "PERM", "GCD", "LCM")
     fun costly(source: String): Boolean {
         val pending = ArrayDeque<String>()
         pending.add(source)
@@ -123,7 +124,7 @@ internal fun calculationPlan(expression: String, library: FunctionLibrary): Pers
         }
         return false
     }
-    val hasCalls = calls.findAll(expression).any { library.findByName(it.groupValues[1]) != null }
+    val hasCalls = calls.findAll(expression).any { library.findByName(it.groupValues[1]) != null || it.groupValues[1] in com.example.calcstudiopro.domain.ListPrimitives.names }
     return PersonalCalculationPlan(hasCalls, hasCalls && costly(expression))
 }
 

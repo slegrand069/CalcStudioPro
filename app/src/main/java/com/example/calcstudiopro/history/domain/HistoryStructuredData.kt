@@ -11,7 +11,8 @@ data class HistoryStructuredData(
     val operation: String,
     val inputs: List<HistoryDatum> = emptyList(),
     val results: List<HistoryDatum> = emptyList(),
-    val details: List<HistoryDatum> = emptyList()
+    val details: List<HistoryDatum> = emptyList(),
+    val numericList: List<Double>? = null
 )
 
 /** [numericValue] is the original finite value, never parsed back from rounded display text. */
@@ -20,7 +21,7 @@ data class HistoryDatum(val label: String, val displayValue: String, val numeric
 /** Versioned, bounded storage codec. Older JSON details safely decode as null and keep their legacy card. */
 object HistoryStructuredDataCodec {
     private const val PREFIX = "csp-history-v2:"
-    private const val VERSION = 1
+    private const val VERSION = 2
     private const val MAX_ENCODED_CHARS = 8_000_000
     private const val MAX_ITEMS_PER_GROUP = 100_000
 
@@ -29,12 +30,19 @@ object HistoryStructuredDataCodec {
         val bytes = ByteArrayOutputStream()
         DataOutputStream(bytes).use { output ->
             output.writeInt(VERSION)
-            output.writeUTF(data.operation)
+            writeText(output, data.operation)
             writeItems(output, data.inputs)
             writeItems(output, data.results)
             writeItems(output, data.details)
+            output.writeBoolean(data.numericList != null)
+            data.numericList?.let { values ->
+                require(values.size <= 10_000)
+                output.writeInt(values.size)
+                values.forEach { require(it.isFinite()); output.writeDouble(it) }
+            }
         }
         append(Base64.getUrlEncoder().withoutPadding().encodeToString(bytes.toByteArray()))
+        require(length <= MAX_ENCODED_CHARS) { "Historique trop volumineux" }
     }
 
     fun decode(stored: String?): HistoryStructuredData? {
@@ -42,32 +50,55 @@ object HistoryStructuredDataCodec {
         return runCatching {
             val bytes = Base64.getUrlDecoder().decode(stored.substring(PREFIX.length))
             DataInputStream(ByteArrayInputStream(bytes)).use { input ->
-                require(input.readInt() == VERSION)
-                val operation = input.readUTF()
-                val data = HistoryStructuredData(operation, readItems(input), readItems(input), readItems(input))
+                val version = input.readInt()
+                require(version in 1..VERSION)
+                val operation = readText(input, version)
+                val inputs = readItems(input, version)
+                val results = readItems(input, version)
+                val details = readItems(input, version)
+                val values = if (version >= 2 && input.readBoolean()) {
+                    val count = input.readInt()
+                    require(count in 0..10_000)
+                    List(count) { input.readDouble().also { require(it.isFinite()) } }
+                } else null
+                val data = HistoryStructuredData(operation, inputs, results, details, values)
                 require(input.available() == 0)
                 data
             }
         }.getOrNull()
     }
 
+    private fun writeText(output: DataOutputStream, text: String) {
+        val bytes = text.toByteArray(Charsets.UTF_8)
+        require(bytes.size <= 400_000)
+        output.writeInt(bytes.size)
+        output.write(bytes)
+    }
+
+    private fun readText(input: DataInputStream, version: Int): String {
+        if (version == 1) return input.readUTF()
+        val length = input.readInt()
+        require(length in 0..400_000 && length <= input.available())
+        return ByteArray(length).also(input::readFully).toString(Charsets.UTF_8)
+    }
+
     private fun writeItems(output: DataOutputStream, items: List<HistoryDatum>) {
         require(items.size <= MAX_ITEMS_PER_GROUP)
         output.writeInt(items.size)
         items.forEach { item ->
-            output.writeUTF(item.label)
-            output.writeUTF(item.displayValue)
+            writeText(output, item.label)
+            writeText(output, item.displayValue)
             output.writeBoolean(item.numericValue != null)
             item.numericValue?.let { value -> require(value.isFinite()); output.writeDouble(value) }
         }
     }
 
-    private fun readItems(input: DataInputStream): List<HistoryDatum> {
+    private fun readItems(input: DataInputStream, version: Int): List<HistoryDatum> {
         val count = input.readInt()
         require(count in 0..MAX_ITEMS_PER_GROUP)
         return List(count) {
-            val label = input.readUTF()
-            val display = input.readUTF()
+            val label = readText(input, version)
+            val display = readText(input, version)
             val numeric = if (input.readBoolean()) input.readDouble().also { require(it.isFinite()) } else null
             HistoryDatum(label, display, numeric)
         }

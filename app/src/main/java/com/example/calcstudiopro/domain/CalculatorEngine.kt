@@ -19,13 +19,14 @@ class CalculatorEngine {
 
     internal fun evaluatePersonalTyped(
         expression: String, context: PersonalFunctionEvaluationContext, function: PersonalFunction? = null,
-        arguments: List<Double> = emptyList(), control: CalculationControl = CalculationControl(context.budget)
+        arguments: List<Double> = emptyList(), control: CalculationControl = CalculationControl(context.budget),
+        typedArguments: List<ScientificValue>? = null
     ): CalculationEvaluation<ScientificValue> {
         val rootName = function?.name ?: Regex("""\s*([A-Za-z_][A-Za-z0-9_]*)\s*\([^()]*\)\s*""")
             .matchEntire(expression)?.groupValues?.get(1)
         val state = EvaluationState(control = control, rootName = rootName)
         return if (function == null) Parser(expression, context.angleUnit, context, state).parse()
-        else CalculationEvaluation(evaluateFunction(function, arguments.map { ScientificValue.Number(it) }, context, state))
+        else CalculationEvaluation(evaluateFunction(function, typedArguments ?: arguments.map { ScientificValue.Number(it) }, context, state))
     }
 
     internal fun analyzeCalls(definition: String, parameters: List<String>, context: PersonalFunctionEvaluationContext): List<CallSite>? {
@@ -58,7 +59,7 @@ class CalculatorEngine {
             }
             val previous = state.progressRoot
             state.progressRoot = state.rootName == function.name && state.active.size == 1 && compiled.rootLoop
-            return try { compiled.run(locals) } finally { state.progressRoot = previous }
+            return try { compiled.run(locals).checked() } finally { state.progressRoot = previous }
         } catch (e: PersonalCalculationException) {
             if (e.message?.contains(" dans ") != true &&
                 (e.message?.startsWith("Variable inconnue") == true ||
@@ -159,7 +160,7 @@ class CalculatorEngine {
                 throw PersonalCalculationException("Construction réservée aux fonctions personnelles")
             }
             require(pos == input.length) { "Expression invalide" }
-            if (executing) result.number()
+            if (executing) result.checked()
             val compiled = if (compiling && result !is ScientificValue.Expression) deferred { result } else result
             return CalculationEvaluation(compiled, euclideanSpan?.takeIf { it.isWholeExpression(input) }?.result)
         }
@@ -407,7 +408,7 @@ class CalculatorEngine {
                 }
                 if (name == "pi") return number(PI)
                 if (name == "e") return number(E)
-                if (name == "ACC") throw PersonalCalculationException("ACC hors de ITERATE")
+                if (name == "ACC") throw PersonalCalculationException("ACC hors de ITERATE ou WHILE")
                 if (name.length == 1 && name[0] in 'a'..'z') throw PersonalCalculationException("Mémoire inconnue : $name")
                 throw PersonalCalculationException("Variable inconnue : $name")
         }
@@ -415,6 +416,10 @@ class CalculatorEngine {
         private fun parseCall(name: String, start: Int, end: Int): ScientificValue {
             if (state.analysis) state.calls.add(CallSite(name, start, end))
             if ((compiling || state.analysis) && name in iterationNames) return parseIteration(name)
+            if ((compiling || state.analysis) && name == "LET") return parseLet()
+            if ((compiling || state.analysis) && name == "WHILE") return parseWhile()
+            if (!definitionMode && name in setOf("LET", "WHILE") && context?.functions?.findByName(name) == null)
+                throw PersonalCalculationException("Construction réservée aux fonctions personnelles : $name")
             if (compiling && name !in unaryNames && name !in PersonalPrimitives.names && name !in setOf("IF", "APPROX", "pow")) dynamicCalls++
             if (definitionMode && name in logicNames && name !in setOf("IF", "APPROX"))
                 throw PersonalCalculationException("Opération interdite : $name")
@@ -468,6 +473,8 @@ class CalculatorEngine {
                     throw PersonalCalculationException("Tolérance APPROX invalide")
                 return bool(abs(args[0].number() - args[1].number()) <= tolerance.value)
             }
+            if (context != null && name in ListPrimitives.names)
+                return ListPrimitives.evaluate(name, args, state.control)
             if (definitionMode && name in PersonalPrimitives.names)
                 return PersonalPrimitives.evaluate(name, args, angleUnit, state.control)
             context?.functions?.findByName(name)?.let { return CalculatorEngine().evaluateFunction(it, args, context, state) }
@@ -482,17 +489,68 @@ class CalculatorEngine {
             throw PersonalCalculationException("Fonction inconnue : $name")
         }
 
-        private fun parseIteration(name: String): ScientificValue {
-            val before = dynamicCalls++
+        private fun parseBindingName(): String {
             skipSpaces()
             val start = pos
-            require(pos < input.length && (input[pos].isLetter() || input[pos] == '_')) { "Indice invalide" }
+            require(pos < input.length && (input[pos].isLetter() || input[pos] == '_')) { "Nom local invalide" }
             pos++
             while (pos < input.length && (input[pos].isLetterOrDigit() || input[pos] == '_')) pos++
-            val index = input.substring(start, pos)
-            require(Regex("[A-Za-z_][A-Za-z0-9_]*").matches(index)) { "Indice invalide" }
-            require(index !in logicNames && index !in iterationNames && index !in PersonalPrimitives.names &&
-                index != "ACC" && index !in forbiddenCommands) { "Indice réservé : $index" }
+            val name = input.substring(start, pos)
+            if (!Regex("[A-Za-z_][A-Za-z0-9_]*").matches(name) ||
+                name in com.example.calcstudiopro.personal.personalReservedNames || name in forbiddenCommands)
+                throw PersonalCalculationException("Nom local réservé ou invalide : $name")
+            skipSpaces()
+            return name
+        }
+
+        private fun parseLet(): ScientificValue {
+            dynamicCalls++
+            val name = parseBindingName()
+            require(eat(',')) { "LET : séparateur attendu" }
+            val initial = parseExpression()
+            skipSpaces()
+            require(eat(',')) { "LET : séparateur attendu" }
+            val body = parseExpression()
+            skipSpaces()
+            require(eat(')')) { "LET : 3 paramètres attendus" }
+            return deferred { frame ->
+                val value = valueAt(initial, frame).checked()
+                valueAt(body, frame + (name to value))
+            }
+        }
+
+        private fun parseWhile(): ScientificValue {
+            dynamicCalls++
+            val initial = parseExpression()
+            skipSpaces()
+            require(eat(',')) { "WHILE : 3 paramètres attendus" }
+            val condition = parseExpression()
+            skipSpaces()
+            require(eat(',')) { "WHILE : 3 paramètres attendus" }
+            val body = parseExpression()
+            skipSpaces()
+            require(eat(')')) { "WHILE : 3 paramètres attendus" }
+            return deferred { frame ->
+                fun accumulator(value: ScientificValue): ScientificValue {
+                    if (value !is ScientificValue.Number && value !is ScientificValue.ListValue)
+                        throw PersonalCalculationException("WHILE : accumulateur numérique ou liste attendu")
+                    return value.checked()
+                }
+                var acc = accumulator(valueAt(initial, frame))
+                val local = frame.toMutableMap()
+                while (true) {
+                    local["ACC"] = acc
+                    if (!valueAt(condition, local).condition()) break
+                    state.control.iteration()
+                    acc = accumulator(valueAt(body, local))
+                }
+                acc
+            }
+        }
+
+        private fun parseIteration(name: String): ScientificValue {
+            val before = dynamicCalls++
+            val index = parseBindingName()
             val args = mutableListOf<ScientificValue>()
             skipSpaces()
             while (eat(',')) {
@@ -501,15 +559,19 @@ class CalculatorEngine {
             }
             require(eat(')')) { "Parenthèse fermante manquante" }
             val iterate = name == "ITERATE"
+            val collect = name == "COLLECT"
             val required = if (iterate) 4 else 3
-            if (args.size !in required..required + 1)
+            if (args.size !in required..required + if (collect) 2 else 1)
                 throw PersonalCalculationException("$name : nombre de paramètres incorrect")
             val simple = dynamicCalls == before + 1
             val expression = deferred { frame ->
                 val first = exactIndex(valueAt(args[0], frame))
                 val last = exactIndex(valueAt(args[1], frame))
-                var acc = if (iterate) valueAt(args[2], frame) else number(if (name == "PROD") 1.0 else 0.0)
-                val step = if (args.size > required) exactIndex(valueAt(args[required], frame)) else if (first <= last) 1L else -1L
+                var acc = if (iterate) valueAt(args[2], frame).checked()
+                    else if (collect) ScientificValue.ListValue(NumericList.EMPTY)
+                    else number(if (name == "PROD") 1.0 else 0.0)
+                val stepPosition = if (collect) 4 else required
+                val step = if (args.size > stepPosition) exactIndex(valueAt(args[stepPosition], frame)) else if (first <= last) 1L else -1L
                 require(step != 0L && (first == last || (first < last && step > 0) || (first > last && step < 0))) { "Pas incompatible" }
                 val count = kotlin.math.abs(last - first) / kotlin.math.abs(step) + 1
                 if (simple && state.progressRoot) state.control.knownTotal(count)
@@ -520,15 +582,20 @@ class CalculatorEngine {
                     state.control.iteration()
                     local[index] = number(current.toDouble())
                     if (iterate) local["ACC"] = acc
-                    val result = valueAt(args[if (iterate) 3 else 2], local)
+                    if (collect && args.size >= 4 && !valueAt(args[3], local).condition()) {
+                        if (remaining > 0) current += step
+                        continue
+                    }
+                    val result = valueAt(args[if (iterate) 3 else 2], local).checked()
                     acc = when (name) {
                         "SUM" -> number(acc.number() + result.number())
                         "PROD" -> number(acc.number() * result.number())
+                        "COLLECT" -> ListPrimitives.evaluate("APPEND", listOf(acc, result), state.control)
                         else -> result
                     }
                     if (remaining > 0) current += step
                 }
-                acc.number() // reject non-finite arithmetic even for the final iteration
+                acc.checked() // reject non-finite arithmetic, retain list and boolean types
                 acc
             }
             return ScientificValue.Expression(expression.run, rootLoop = simple)
@@ -672,9 +739,9 @@ class CalculatorEngine {
         }
 
         private val unaryNames = setOf("ln", "log", "exp", "sqrt", "sin", "cos", "tan", "asin", "acos", "atan")
-        private val iterationNames = setOf("SUM", "PROD", "ITERATE")
+        private val iterationNames = setOf("SUM", "PROD", "ITERATE", "COLLECT")
         private val logicNames = logicReservedNames
-        private val forbiddenCommands = setOf("ANS", "STO", "RCL", "CLM", "DEG", "RAD", "FOR", "WHILE",
+        private val forbiddenCommands = setOf("ANS", "STO", "RCL", "CLM", "DEG", "RAD", "FOR",
             "B2", "B8", "B10", "B16", "FRAC", "DEC", "NRM", "SCI")
     }
 }

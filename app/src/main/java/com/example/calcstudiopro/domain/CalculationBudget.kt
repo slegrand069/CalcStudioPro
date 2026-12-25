@@ -24,6 +24,7 @@ internal class CalculationControl(
     private var steps = 0L
     private var iterations = 0L
     private var total: Long? = null
+    private var listNodes = 0
     val iterationsPerformed: Long get() = iterations
     val stepsPerformed: Long get() = steps
 
@@ -49,4 +50,12 @@ internal class CalculationControl(
     }
 
     fun knownTotal(count: Long) { total = count }
+
+    /** Cumulative allocations also bound lists retained in nested local bindings. */
+    fun allocateListNodes(count: Int) {
+        if (count < 0 || count > 1_000_000 - listNodes)
+            throw PersonalCalculationException("Budget mémoire des listes dépassé")
+        listNodes += count
+        step()
+    }
 }

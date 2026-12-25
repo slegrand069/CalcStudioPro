@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.example.calcstudiopro.personal.PersonalListsWhileTest" tests="14" skipped="0" failures="0" errors="0" timestamp="2026-12-25T10:31:54.540Z" hostname="bb4ac8829a76" time="0.317">
+  <properties/>
+  <testcase name="collectTraversesAndSkipsExpression" classname="com.example.calcstudiopro.personal.PersonalListsWhileTest" time="0.032"/>
+  <testcase name="whilePreconditionAndNestedAccumulators" classname="com.example.calcstudiopro.personal.PersonalListsWhileTest" time="0.02"/>
+  <testcase name="persistentAppendsPreserveSnapshotsAcrossEveryBranch" classname="com.example.calcstudiopro.personal.PersonalListsWhileTest" time="0.029"/>
+  <testcase name="initializersAreEvaluatedOnceAndShareTheBudget" classname="com.example.calcstudiopro.personal.PersonalListsWhileTest" time="0.002"/>
+  <testcase name="immutableBindingsAndLexicalScopes" classname="com.example.calcstudiopro.personal.PersonalListsWhileTest" time="0.004"/>
+  <testcase name="composedArgumentsAndDraftTest" classname="com.example.calcstudiopro.personal.PersonalListsWhileTest" time="0.004"/>
+  <testcase name="referencePrimesAndRoots" classname="com.example.calcstudiopro.personal.PersonalListsWhileTest" time="0.015"/>
+  <testcase name="whileCancellationDuringExecutionAndTimeLimit" classname="com.example.calcstudiopro.personal.PersonalListsWhileTest" time="0.005"/>
+  <testcase name="nonFiniteValuesAndLazyLogicalConditions" classname="com.example.calcstudiopro.personal.PersonalListsWhileTest" time="0.002"/>
+  <testcase name="listOperationsAndStrictTypes" classname="com.example.calcstudiopro.personal.PersonalListsWhileTest" time="0.003"/>
+  <testcase name="dependenciesReservedNamesAndColoring" classname="com.example.calcstudiopro.personal.PersonalListsWhileTest" time="0.004"/>
+  <testcase name="previewsAndLongListMeasurements" classname="com.example.calcstudiopro.personal.PersonalListsWhileTest" time="0.053"/>
+  <testcase name="lazyBranchesAndListAccumulator" classname="com.example.calcstudiopro.personal.PersonalListsWhileTest" time="0.001"/>
+  <testcase name="budgetsCancellationAndSize" classname="com.example.calcstudiopro.personal.PersonalListsWhileTest" time="0.141"/>
+  <system-out><![CDATA[FUNC-LISTES-WHILE COLLECT(i,1,1000,i) : 1.928695 ms (compilation + évaluation JVM)
+FUNC-LISTES-WHILE WHILE(LIST(),SIZE(ACC)<1000,APPEND(ACC,SIZE(ACC)+1)) : 6.72434 ms (compilation + évaluation JVM)
+FUNC-LISTES-WHILE COLLECT(i,1,10000,i) : 15.762836 ms (compilation + évaluation JVM)
+FUNC-LISTES-WHILE WHILE(LIST(),SIZE(ACC)<10000,APPEND(ACC,SIZE(ACC)+1)) : 15.768795 ms (compilation + évaluation JVM)
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

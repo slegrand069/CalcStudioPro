@@ -47,10 +47,10 @@ internal val nativeFunctionNames = setOf(
     "sin", "cos", "tan", "asin", "acos", "atan", "ln", "log", "exp", "sqrt", "cbrt",
     "abs", "floor", "ceil", "sign", "pow", "root", "min", "max",
     "IF", "SUM", "PROD", "ITERATE", "ACC", "AND", "OR", "NOT", "TRUE", "FALSE", "APPROX"
-) + com.example.calcstudiopro.domain.PersonalPrimitives.names
+) + com.example.calcstudiopro.domain.PersonalPrimitives.names + com.example.calcstudiopro.domain.ListPrimitives.reserved
 internal val logicReservedNames = setOf("TRUE", "FALSE", "AND", "OR", "NOT", "IF", "APPROX")
 internal val algorithmReservedNames = setOf("SUM", "PROD", "ITERATE", "ACC") + com.example.calcstudiopro.domain.PersonalPrimitives.names
-internal val personalReservedNames = logicReservedNames + algorithmReservedNames
+internal val personalReservedNames = logicReservedNames + algorithmReservedNames + com.example.calcstudiopro.domain.ListPrimitives.reserved
 private val identifier = Regex("[A-Za-z_][A-Za-z0-9_]*")
 
 internal fun validateIdentity(function: PersonalFunction, allowLegacyReserved: Boolean = false) {

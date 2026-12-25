@@ -51,6 +51,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import com.example.calcstudiopro.domain.AngleUnit
 import com.example.calcstudiopro.domain.CalculatorEngine
+import com.example.calcstudiopro.personal.NumericListDialog
+import com.example.calcstudiopro.personal.listPreview
 import com.example.calcstudiopro.domain.ScientificValue
 import com.example.calcstudiopro.domain.EuclideanDivision
 import com.example.calcstudiopro.domain.EuclideanComponent
@@ -186,6 +188,7 @@ class MainActivity : ComponentActivity() {
                                 onOpenSettings = { navController.navigate("settings") },
                                 onOpenModeSelector = { isModeSelectorVisible = true },
                                 onCalculationValidated = historyViewModel::recordScientificCalculation,
+                                onListValidated = historyViewModel::recordListCalculation,
                                 recalledInput = pendingCalculatorInput,
                                 onRecalledInputConsumed = { pendingCalculatorInput = null },
                                 initialAngleUnit = appSettings.settings.angleUnit,
@@ -414,7 +417,8 @@ internal fun CalculatorScreen(
     onNotationChange: (CalculatorNotation) -> Unit = {},
     onResultPresentationChange: (ResultPresentation) -> Unit = {},
     memoryStore: CalculatorMemoryStore? = null,
-    personalStore: PersonalFunctionStore? = null
+    personalStore: PersonalFunctionStore? = null,
+    onListValidated: (String, String, List<Double>) -> Unit = { _, _, _ -> }
 ) {
     val colors = MaterialTheme.colorScheme
     val engine = remember { CalculatorEngine() }
@@ -525,7 +529,11 @@ internal fun CalculatorScreen(
         }.getOrNull()
     }
     val decimalEvaluation = if (plan.hasCalls) personalPreview else fastEvaluation
-    val decimalResult = decimalEvaluation?.scalar?.number()
+    val listResult = (decimalEvaluation?.scalar as? ScientificValue.ListValue)?.values
+    var showList by remember(expression) { mutableStateOf(false) }
+    var completedListResult by remember(expression, personalContext, numberBase) { mutableStateOf(false) }
+    if (showList && listResult != null) NumericListDialog(listResult) { showList = false }
+    val decimalResult = decimalEvaluation?.scalar?.takeUnless { it is ScientificValue.ListValue }?.number()
     val booleanResult = (decimalEvaluation?.scalar as? ScientificValue.BooleanValue)?.value
     val integerResult = remember(expression, numberBase) {
         if (numberBase == NumberBase.DEC || expression.isBlank()) null
@@ -562,7 +570,7 @@ internal fun CalculatorScreen(
     }
 
 
-    fun currentDisplayedDecimalResult(): Double? = retainedCalculation?.let {
+    fun currentDisplayedDecimalResult(): Double? = if (listResult != null) null else retainedCalculation?.let {
         when (val value = it.value) {
             is CalculatorValue.Decimal -> value.value
             is CalculatorValue.Integer -> value.value.toDouble()
@@ -588,6 +596,7 @@ internal fun CalculatorScreen(
     }
 
     fun cycleNumberBase() {
+        if (listResult != null) return
         temporaryPresentation = null
         val nextBase = when (numberBase) {
             NumberBase.DEC -> NumberBase.BIN
@@ -670,6 +679,7 @@ internal fun CalculatorScreen(
     }
 
     fun currentMemoryValue(): CalculatorValue? {
+        if (listResult != null) return null
         pairResult?.let { return CalculatorValue.Integer(it.scalar) }
         retainedCalculation?.let { return it.value }
         return if (numberBase == NumberBase.DEC) {
@@ -689,7 +699,7 @@ internal fun CalculatorScreen(
             errorMessage = "Valeur incompatible avec cette base"
             return false
         }
-        if (retainedCalculation != null || completedDecimalResult != null ||
+        if (retainedCalculation != null || completedDecimalResult != null || completedListResult ||
             completedIntegerResult != null || pairCommitted) {
             expression = ""
             cursor = 0
@@ -748,6 +758,7 @@ internal fun CalculatorScreen(
         retainedCalculation = null
         frozenPair = null
         pairCommitted = false
+        completedListResult = false
         completedDecimalResult = null
         completedIntegerResult = null
         decimalResultOverride = null
@@ -935,6 +946,14 @@ internal fun CalculatorScreen(
         val isDisplayShift = key == "LSh" || key == "RSh"
         if (key != "=" && key != "Shift") temporaryPresentation = null
         if (!isDisplayShift && key != "=" && key != "Shift") {
+            if (completedListResult) {
+                if (key in setOf("+", "−", "×", "÷", "Q/R", "1/x", "x!", "x²", "xʸ", "%", "‰")) {
+                    errorMessage = "Résultat scalaire requis : utilisez GET ou SIZE dans une fonction"
+                    return
+                }
+                expression = ""
+                completedListResult = false
+            }
             val previousDecimal = completedDecimalResult
             val previousInteger = completedIntegerResult
             if (previousDecimal != null || previousInteger != null) {
@@ -1117,15 +1136,21 @@ internal fun CalculatorScreen(
                                 outcome.fold({ evaluation ->
                                     personalPreview = evaluation
                                     val typed = evaluation.scalar
-                                    val value = typed.number()
-                                    completedDecimalResult = value
                                     completedIntegerResult = null
-                                    val display = when (typed) {
-                                        is ScientificValue.BooleanValue -> if (typed.value) "TRUE" else "FALSE"
-                                        else -> if (isScientific) formatEngineeringResult(value) else formatResult(value)
+                                    if (typed is ScientificValue.ListValue) {
+                                        completedListResult = true
+                                        completedDecimalResult = null
+                                        onListValidated(source, listPreview(typed.values), typed.values)
+                                    } else {
+                                        val value = typed.number()
+                                        completedDecimalResult = value
+                                        val display = when (typed) {
+                                            is ScientificValue.BooleanValue -> if (typed.value) "TRUE" else "FALSE"
+                                            else -> if (isScientific) formatEngineeringResult(value) else formatResult(value)
+                                        }
+                                        onCalculationValidated(source, display, value)
+                                        validateAns(CalculatorValue.Decimal(value))
                                     }
-                                    onCalculationValidated(source, display, value)
-                                    validateAns(CalculatorValue.Decimal(value))
                                     errorMessage = null
                                 }, { error ->
                                     completedDecimalResult = null
@@ -1287,7 +1312,7 @@ internal fun CalculatorScreen(
             val before = expression
             onKeyAtEnd(key)
             if (expression != before ||
-                (key == "=" && (pairCommitted || completedDecimalResult != null || completedIntegerResult != null))) {
+                (key == "=" && (pairCommitted || completedListResult || completedDecimalResult != null || completedIntegerResult != null))) {
                 cursor = expression.length
             }
             return
@@ -1445,7 +1470,7 @@ internal fun CalculatorScreen(
                     CalculatorIndicator(
                         if (resultPresentation == ResultPresentation.FRACTION) "FRAC" else "DEC",
                         "calculator-result-presentation-toggle",
-                        enabled = decimalBase && settingsLoaded, indicatorWidth = indicatorWidth
+                        enabled = decimalBase && settingsLoaded && listResult == null, indicatorWidth = indicatorWidth
                     ) {
                         temporaryPresentation = null
                         errorMessage = null
@@ -1455,7 +1480,7 @@ internal fun CalculatorScreen(
                         )
                     }
                     CalculatorIndicator("B${numberBase.radix}", "calculator-base-toggle",
-                        indicatorWidth = indicatorWidth, onClick = ::cycleNumberBase)
+                        enabled = listResult == null, indicatorWidth = indicatorWidth, onClick = ::cycleNumberBase)
                     Spacer(Modifier.weight(1f))
                     CalculatorIndicator("ANS", "calculator-ans", enabled = memories.ans != null) {
                         memories.ans?.let(::insertStoredValue)
@@ -1551,7 +1576,9 @@ internal fun CalculatorScreen(
                         if (retainedCalculation != null) retainedCalculation?.boolean
                         else if (decimalResultOverride == null) booleanResult else null
                     } else null
-                    val resultText = if (displayedBoolean != null) {
+                    val resultText = if (listResult != null) {
+                        listPreview(listResult)
+                    } else if (displayedBoolean != null) {
                         if (displayedBoolean) "TRUE" else "FALSE"
                     } else if (retainedCalculation?.value is CalculatorValue.Integer && numberBase == NumberBase.DEC) {
                         val value = (retainedCalculation!!.value as CalculatorValue.Integer).value
@@ -1621,7 +1648,8 @@ internal fun CalculatorScreen(
                         ) {
                             Text(
                                 text = resultText,
-                                modifier = Modifier.widthIn(min = resultWidth).testTag("calculator-result"),
+                                modifier = Modifier.widthIn(min = resultWidth).testTag("calculator-result")
+                                    .clickable(enabled = listResult != null) { showList = true },
                                 fontSize = calculatedSize.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = colors.onBackground,
@@ -1689,7 +1717,10 @@ internal fun CalculatorScreen(
                                 )
                                 val isFunction = rowIndex < 4 || key == "⌫"
                                 val isShift = key == "Shift"
-                                val isEnabled = (key != "FUNC" || numberBase == NumberBase.DEC) && calculatorKeyEnabled(
+                                val incompatibleWithList = listResult != null &&
+                                    (key == "STO/RCL" && !isShiftActive || completedListResult && cursor == expression.length &&
+                                        key in setOf("+", "−", "×", "÷", "1/x", "x²", "xʸ", "%"))
+                                val isEnabled = !incompatibleWithList && (key != "FUNC" || numberBase == NumberBase.DEC) && calculatorKeyEnabled(
                                     key, numberBase, isShiftActive,
                                     key == "." && isShiftActive && canInsertPowArgumentSeparator(expression)
                                 )

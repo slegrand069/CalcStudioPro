@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.calcstudiopro.personal.NumericListDialog
 import com.example.calcstudiopro.history.domain.HistoryDatum
 import com.example.calcstudiopro.history.domain.HistoryModes
 import com.example.calcstudiopro.history.domain.CalculatorHistoryValue
@@ -158,6 +159,8 @@ private fun HistoryEntryCard(
     }
     var expanded by remember(entry.id) { mutableStateOf(false) }
     val structured = remember(entry.id, entry.detailsJson) { entry.structuredData }
+    var showList by remember(entry.id) { mutableStateOf(false) }
+    if (showList) structured?.numericList?.let { NumericListDialog(it) { showList = false } }
 
     Card(modifier = Modifier.fillMaxWidth().testTag("history-entry-${entry.id}")) {
         Column(modifier = Modifier.padding(start = 16.dp, top = 12.dp, end = 8.dp, bottom = 12.dp)) {
@@ -182,6 +185,7 @@ private fun HistoryEntryCard(
                         maxLines = 3,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("history-result-${entry.id}")
+                            .clickable(enabled = structured?.numericList != null) { showList = true }
                     )
                 }
                 if (reusableExpression != null) {
