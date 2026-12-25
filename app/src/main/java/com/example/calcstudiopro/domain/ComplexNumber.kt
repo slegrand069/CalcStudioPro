@@ -87,7 +87,12 @@ internal object ComplexFunctions {
         fun real(i: Int) = args[i].number()
         fun cv(z: ComplexNumber): ScientificValue = ScientificValue.ComplexValue(z)
         fun n(x: Double): ScientificValue = ScientificValue.Number(x).checked()
-        require(args.size == if (name == "CPLX" || name == "POLAR") 2 else 1) { "$name : nombre de paramètres incorrect" }
+        val expected = when (name) {
+            "CPLX" -> "CPLX attend deux arguments : partie réelle et partie imaginaire"
+            "POLAR" -> "POLAR attend deux arguments : module et angle"
+            else -> "$name attend un argument complexe ou réel"
+        }
+        require(args.size == if (name == "CPLX" || name == "POLAR") 2 else 1) { expected }
         if (name == "CPLX") return cv(ComplexNumber(real(0), real(1)))
         if (name == "POLAR") {
             val r = real(0)

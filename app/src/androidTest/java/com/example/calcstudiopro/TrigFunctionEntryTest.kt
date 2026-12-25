@@ -276,9 +276,11 @@ class TrigFunctionEntryTest {
         assertResult("6")
 
         tapKey("AC")
-        tapKey("CLM")
+        tapShift()
+        tapKey("STO/RCL")
         composeRule.onNodeWithTag("calculator-memory-reset-all").performClick()
         composeRule.onNodeWithTag("calculator-memory-confirm").performClick()
+        composeRule.onNodeWithTag("calculator-memory-close").performClick()
         tapShift()
         tapKey("STO/RCL")
         composeRule.onNodeWithTag("calculator-memory-x").performClick()

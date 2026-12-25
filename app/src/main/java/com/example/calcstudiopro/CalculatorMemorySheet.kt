@@ -61,8 +61,7 @@ internal fun CalculatorMemorySheet(
             Text(
                 when (panel) {
                     MemoryPanel.STO -> "Sélectionnez une mémoire pour y stocker la valeur courante"
-                    MemoryPanel.RCL -> "Sélectionnez une mémoire pour insérer sa valeur"
-                    MemoryPanel.CLM -> "Gérez les mémoires par remise à zéro ou suppression"
+                    MemoryPanel.RCL -> "Sélectionnez une mémoire pour la rappeler, la remettre à zéro ou la supprimer"
                 },
                 style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant
             )
@@ -87,9 +86,9 @@ internal fun CalculatorMemorySheet(
                     val isSelected = selected == letter
                     Row(
                         Modifier.fillMaxWidth().background(
-                            if (isSelected && panel != MemoryPanel.CLM) colors.secondaryContainer else colors.surfaceVariant,
+                            if (isSelected) colors.secondaryContainer else colors.surfaceVariant,
                             RoundedCornerShape(10.dp)
-                        ).then(if (panel != MemoryPanel.CLM) Modifier.clickable { selected = letter } else Modifier)
+                        ).clickable { selected = letter }
                             .testTag("calculator-memory-$letter").padding(horizontal = 10.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -102,18 +101,7 @@ internal fun CalculatorMemorySheet(
                         Text(memoryDisplay(memories.values.getValue(letter)),
                             Modifier.weight(1f).horizontalScroll(rememberScrollState()),
                             color = colors.onSurfaceVariant)
-                        if (panel == MemoryPanel.CLM) {
-                            TextButton(onClick = { onChange(memories.reset(letter)) },
-                                modifier = Modifier.testTag("calculator-memory-reset-$letter")
-                                    .semantics { contentDescription = "RAZ $letter" }) { Text("↺") }
-                            if (!permanent) TextButton(onClick = { onChange(memories.delete(letter)) },
-                                modifier = Modifier.testTag("calculator-memory-delete-$letter")
-                                    .semantics { contentDescription = "Supprimer $letter" }) {
-                                Text("×", color = colors.error)
-                            }
-                        } else {
-                            RadioButton(selected = isSelected, onClick = { selected = letter })
-                        }
+                        RadioButton(selected = isSelected, onClick = { selected = letter })
                     }
                 }
             }
@@ -124,14 +112,23 @@ internal fun CalculatorMemorySheet(
                     Button(onClick = { selected?.let(onStore) }, modifier = Modifier.fillMaxWidth().testTag("calculator-memory-store"),
                         enabled = selected != null && current != null) { Text("STO → ${selected ?: "…"}") }
                 }
-                MemoryPanel.RCL -> Button(onClick = { selected?.let { recallError = !onRecall(it) } }, modifier = Modifier.fillMaxWidth().testTag("calculator-memory-recall"),
-                    enabled = selected != null) { Text("RCL → insérer") }
-                MemoryPanel.CLM -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { confirmation = "reset" }, modifier = Modifier.weight(1f).testTag("calculator-memory-reset-all")) {
-                        Text("RAZ toutes")
+                MemoryPanel.RCL -> {
+                    Button(onClick = { selected?.let { recallError = !onRecall(it) } }, modifier = Modifier.fillMaxWidth().testTag("calculator-memory-recall"),
+                        enabled = selected != null) { Text("RCL → insérer") }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { selected?.let { onChange(memories.reset(it)) } },
+                            enabled = selected != null, modifier = Modifier.weight(1f).testTag("calculator-memory-reset")) {
+                            Text("RAZ")
+                        }
+                        OutlinedButton(onClick = { selected?.let { onChange(memories.delete(it)); selected = null } },
+                            enabled = selected?.let { it !in CalculatorMemories.permanent } == true,
+                            modifier = Modifier.weight(1f).testTag("calculator-memory-delete")) { Text("SUPPR", color = colors.error) }
                     }
-                    OutlinedButton(onClick = { confirmation = "delete" }, modifier = Modifier.weight(1f)) {
-                        Text("Supprimer toutes (facultatives)", color = colors.error)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { confirmation = "reset" },
+                            modifier = Modifier.weight(1f).testTag("calculator-memory-reset-all")) { Text("RAZ toutes") }
+                        OutlinedButton(onClick = { confirmation = "delete" }, enabled = memories.available.size < CalculatorMemories.optional.size,
+                            modifier = Modifier.weight(1f)) { Text("SUPPR facultatives", color = colors.error) }
                     }
                 }
             }

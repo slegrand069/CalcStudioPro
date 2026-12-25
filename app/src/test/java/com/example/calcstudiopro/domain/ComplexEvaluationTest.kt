@@ -49,6 +49,23 @@ class ComplexEvaluationTest {
         assertTrue(eval("ABS(CPLX(1e300,1e300))").number().isFinite())
         fails("exp(1000*ⅈ+1000)")
     }
+    @Test fun imaginaryCoefficientPrecedence() {
+        z("3ⅈ", 0.0, 3.0)
+        z("-3ⅈ", 0.0, -3.0)
+        z("(2+3ⅈ)", 2.0, 3.0)
+        z("3ⅈ^2", -3.0, 0.0)
+        z("(3ⅈ)^2", -9.0, 0.0)
+        z("3*ⅈ^2", -3.0, 0.0)
+        z("CSP.POLAR(2,90)", 0.0, 2.0)
+        z("CPLX(RE(CSP.CPLX(2,3)),IM(CPLX(2,3)))", 2.0, 3.0)
+        fails("POLAR(2)")
+        fails("CPLX(2,3)", real)
+        val error = runCatching { eval("POLAR(2)") }.exceptionOrNull()
+        assertTrue(error?.message.orEmpty().contains("module et angle"))
+        val ctxWithNames = ctx.copy(memories = mapOf('i' to CalculatorValue.Integer(4)),
+            functions = FunctionLibrary(listOf(PersonalFunction("f", "F", listOf("I"), "", "I+i"))))
+        z("F(2)+3ⅈ", 6.0, 3.0, ctxWithNames)
+    }
     @Test fun functionsListsAndScope() {
         val fn = PersonalFunction("f", "F", listOf("I"), "", "WHILE(I,FALSE,ACC)")
         val context = ctx.copy(functions = FunctionLibrary(listOf(fn)), memories = mapOf('i' to CalculatorValue.Integer(7)))

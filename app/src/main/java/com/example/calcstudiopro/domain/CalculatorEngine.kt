@@ -69,7 +69,8 @@ class CalculatorEngine {
             }
             throw e
         } catch (e: IllegalArgumentException) {
-            val message = if (e.message == "Division par zéro") "Division par zéro dans ${function.name}"
+            val message = if (e.message?.contains(" attend ") == true) e.message.orEmpty()
+                else if (e.message == "Division par zéro") "Division par zéro dans ${function.name}"
                 else if (e.message?.let { it.startsWith("Borne") || it.startsWith("Pas ") ||
                     PersonalPrimitives.names.any { name -> it.startsWith("$name :") } } == true)
                     "${e.message} dans ${function.name}"
@@ -314,6 +315,11 @@ class CalculatorEngine {
                             if (!compiling) euclideanSpan = EuclideanSpan(termStart, rightEnd, pair)
                             number(pair.scalar.toDouble())
                         }
+                        implicit = false
+                    }
+                    implicit && peek("ⅈ") -> {
+                        val right = parseUnary()
+                        value = binary(value, right) { l, r -> numericOperation(l, r, "*") }
                         implicit = false
                     }
                     implicit && startsFunctionCall() -> {

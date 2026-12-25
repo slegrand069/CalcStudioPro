@@ -3,7 +3,7 @@ package com.example.calcstudiopro
 import android.content.Context
 import java.math.BigDecimal
 
-internal enum class MemoryPanel { STO, RCL, CLM }
+internal enum class MemoryPanel { STO, RCL }
 
 internal data class CalculatorMemories(
     val values: Map<Char, CalculatorValue> = permanent.associateWith { CalculatorValue.Integer(0) },

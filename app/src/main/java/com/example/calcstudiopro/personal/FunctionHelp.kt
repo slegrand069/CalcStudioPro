@@ -23,8 +23,11 @@ internal val functionHelpSections = listOf(
     )),
     FunctionHelpSection("Maths", listOf(
         entry("Nombres complexes", "ⅈ, CPLX(re,im), POLAR(r,angle), RE(z), IM(z), CONJ(z), ABS(z), ARG(z)",
-            "Activez CPLX dans la palette de la calculatrice. Le symbole ⅈ est distinct des variables i et I. ARG(0) est indéfini. DEG/RAD gouverne POLAR, ARG et les fonctions trigonométriques. Les logarithmes et exponentielles utilisent les radians. Les fonctions complexes suivent leur branche principale.",
+            "Activez le domaine CPLX et ouvrez la touche CPLX. Construisez un nombre avec CPLX(re,im) ou POLAR(module,angle). Le symbole ⅈ reste distinct des variables i et I. RE, IM, ABS et ARG extraient une information. ARG(0) est indéfini. DEG/RAD gouverne POLAR, ARG et les fonctions trigonométriques.",
             "CPLX(2,3)*CONJ(CPLX(2,3))", "13"),
+        entry("Présentation des complexes", "CPLX(2,3) = 2+3ⅈ",
+            "Touchez le résultat scalaire en domaine CPLX pour choisir une présentation cartésienne, polaire ou exponentielle. POLAR(z) ne change pas la présentation et exige deux arguments. Une petite composante réelle résiduelle dans POLAR(2,90) peut provenir du calcul flottant.",
+            "RE(CPLX(2,3)), IM(CPLX(2,3)), ABS(CPLX(2,3)), ARG(CPLX(2,3))", "2 ; 3 ; ≈ 3.606 ; ≈ 56.31° en DEG"),
         entry("Opérations", "a+b, a-b, a*b, a/b, a^b, a!, a%, a‰, a⊘b",
             "Les signes × et ÷ sont aussi acceptés. ! calcule la factorielle, % et ‰ divisent par 100 et 1 000. ⊘ donne le quotient euclidien.",
             "5!+50%", "120,5"),

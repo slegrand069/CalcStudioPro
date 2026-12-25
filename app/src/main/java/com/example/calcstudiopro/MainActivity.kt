@@ -453,6 +453,7 @@ internal fun CalculatorScreen(
     var numericDomain by remember { mutableStateOf(if (complexPreferences.getBoolean("enabled", false)) NumericDomain.CPLX else NumericDomain.REAL) }
     var complexForm by remember { mutableStateOf(runCatching { ComplexForm.valueOf(complexPreferences.getString("form", "") ?: "") }.getOrDefault(ComplexForm.CARTESIAN)) }
     var complexPalette by remember { mutableStateOf(false) }
+    var complexDetails by remember { mutableStateOf(false) }
     var pendingComplexRecall by remember { mutableStateOf<CalculatorValue.Complex?>(null) }
     val store = remember(context, memoryStore) { memoryStore ?: PreferencesCalculatorMemoryStore(context) }
     val initialMemories = remember(store) { runCatching { store.load() } }
@@ -862,8 +863,10 @@ internal fun CalculatorScreen(
     }
 
     fun onKeyAtEnd(rawKey: String) {
-        if (rawKey == "COMPLEX") {
+        if (rawKey == "CPLX") {
+            if (numberBase != NumberBase.DEC) return
             complexPalette = true
+            isShiftActive = false
             return
         }
         if (rawKey == "FUNC") {
@@ -873,9 +876,8 @@ internal fun CalculatorScreen(
             }
             return
         }
-        if (rawKey == "STO/RCL" || rawKey == "CLM") {
+        if (rawKey == "STO/RCL") {
             panel = when {
-                rawKey == "CLM" -> MemoryPanel.CLM
                 isShiftActive -> MemoryPanel.RCL
                 else -> MemoryPanel.STO
             }
@@ -891,7 +893,7 @@ internal fun CalculatorScreen(
         } else null
         val key = secondaryAction ?: rawKey
         if (secondaryAction != null) isShiftActive = false
-        if (pairCommitted && key !in setOf("Shift", "MODE", "CLM", "AC", "⌫", "=")) {
+        if (pairCommitted && key !in setOf("Shift", "MODE", "CPLX", "AC", "⌫", "=")) {
             val pair = pairResult ?: return
             val value = CalculatorValue.Integer(pair.scalar)
             val input = continuationExpression(value, numberBase) ?: ""
@@ -923,7 +925,7 @@ internal fun CalculatorScreen(
         val retained = retainedCalculation
         if (retained != null) {
             when {
-                key == "Shift" || key == "MODE" || key == "CLM" -> Unit
+                key == "Shift" || key == "MODE" || key == "CPLX" -> Unit
                 key == "=" && !(isShiftActive && numberBase == NumberBase.DEC) -> {
                     if (numberBase == NumberBase.DEC) {
                         if (continuationExpression(retained.value, NumberBase.DEC) == null) {
@@ -1036,7 +1038,7 @@ internal fun CalculatorScreen(
                 isShiftActive = !isShiftActive
             }
 
-            "STO/RCL", "CLM" -> Unit
+            "STO/RCL", "CPLX" -> Unit
             "MODE" -> onOpenModeSelector()
 
             "±" -> toggleSign()
@@ -1061,9 +1063,7 @@ internal fun CalculatorScreen(
                         isShiftActive = false
                     }
                 } else {
-                    val last = expression.lastOrNull()
-
-                    if (last?.let { numberBase.accepts(it.uppercaseChar()) } == true || last == ')' || last == '%') {
+                    if (endsWithOperand(expression)) {
                         expression += "^2"
                     }
                 }
@@ -1074,8 +1074,7 @@ internal fun CalculatorScreen(
                     appendExpressionToken("pow(")
                     isShiftActive = false
                 } else {
-                    val last = expression.lastOrNull()
-                    if (last?.let { numberBase.accepts(it.uppercaseChar()) } == true || last == ')' || last == '%') {
+                    if (endsWithOperand(expression)) {
                         expression += "^"
                     }
                 }
@@ -1266,7 +1265,7 @@ internal fun CalculatorScreen(
                             "Arccosinus invalide", "Tangente indéfinie", "Résultat non fini",
                             "Mode CPLX requis", "Argument de zéro indéfini", "Puissance de zéro invalide",
                             "Valeur réelle attendue. Utilisez RE, IM ou ABS" -> e.message
-                            else -> "Syntaxe incorrecte"
+                            else -> e.message?.takeIf { it.contains(" attend ") } ?: "Syntaxe incorrecte"
                         }
                     } catch (e: Exception) {
                         completedDecimalResult = null
@@ -1365,6 +1364,13 @@ internal fun CalculatorScreen(
 
 
     fun onKey(key: String) {
+        // A guided call already contains its separator. Shift-dot advances over it.
+        if (key == "." && isShiftActive && cursor < expression.length && expression[cursor] == ',' &&
+            canInsertPowArgumentSeparator(expression.take(cursor))) {
+            cursor++
+            isShiftActive = false
+            return
+        }
         // A validated list starts a new entry even when the displayed caret is in the middle.
         // Moving the caret explicitly calls prepareCursorEditing(), which clears this flag.
         if (completedListResult) {
@@ -1395,7 +1401,7 @@ internal fun CalculatorScreen(
             cursor = edited.offset
             return
         }
-        if (key in setOf("Shift", "MODE", "STO/RCL", "CLM", "FUNC", "=", "LSh", "RSh")) {
+        if (key in setOf("Shift", "MODE", "STO/RCL", "CPLX", "FUNC", "=", "LSh", "RSh")) {
             val before = expression
             onKeyAtEnd(key)
             if (expression != before ||
@@ -1429,7 +1435,7 @@ internal fun CalculatorScreen(
     }
 
     val decimalKeys = listOf(
-        listOf("Shift", "STO/RCL", "CLM", "MODE"),
+        listOf("Shift", "STO/RCL", "CPLX", "MODE"),
         listOf("AC", "ln", "Log", "FUNC"),
         listOf("π", "Sin", "Cos", "Tan"),
         listOf("1/x", "x²", "xʸ", "%"),
@@ -1440,7 +1446,7 @@ internal fun CalculatorScreen(
         listOf("±", "0", ".", "=")
     )
     val programmerKeys = listOf(
-        listOf("Shift", "STO/RCL", "CLM", "MODE"),
+        listOf("Shift", "STO/RCL", "CPLX", "MODE"),
         listOf("AC", "ln", "Log", "FUNC"),
         listOf("AND", "OR", "XOR", "NOT"),
         listOf("1/x", "x²", "xʸ", "%"),
@@ -1456,18 +1462,12 @@ internal fun CalculatorScreen(
         AlertDialog(onDismissRequest = { complexPalette = false }, title = { Text("Nombres complexes") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(onClick = {
-                        numericDomain = if (numericDomain == NumericDomain.REAL) NumericDomain.CPLX else NumericDomain.REAL
-                        complexPreferences.edit().putBoolean("enabled", numericDomain == NumericDomain.CPLX).apply()
-                    }) { Text("Domaine · ${numericDomain.name} ↻") }
-                    TextButton(onClick = {
-                        complexForm = ComplexForm.entries[(complexForm.ordinal + 1) % ComplexForm.entries.size]
-                        complexPreferences.edit().putString("form", complexForm.name).apply()
-                    }) { Text("Forme · ${complexForm.name} ↻") }
-                    if (numericDomain == NumericDomain.CPLX) {
-                        listOf("ⅈ", "CPLX(", "POLAR(", "RE(", "IM(", "ARG(", "CONJ(", "ABS(").chunked(3).forEach { row ->
+                    if (numericDomain == NumericDomain.REAL) {
+                        Text("Activez le domaine CPLX avec l’indicateur pour calculer en complexes.")
+                    }
+                    listOf("ⅈ", "CPLX(", "POLAR(", "RE(", "IM(", "ARG(", "CONJ(", "ABS(").chunked(3).forEach { row ->
                             Row { row.forEach { token ->
-                                TextButton(onClick = {
+                                TextButton(modifier = Modifier.testTag("calculator-complex-insert-${token.removeSuffix("(")}"), onClick = {
                                     complexPalette = false
                                     if (prepareCursorEditing()) {
                                         val position = cursor.coerceIn(0, expression.length)
@@ -1477,15 +1477,32 @@ internal fun CalculatorScreen(
                                         val after = if (token == "ⅈ" && startsOperand(suffix)) "×" else ""
                                         val nativeToken = if (token.endsWith("(") &&
                                             personalLibrary.findByName(token.dropLast(1)) != null) "CSP.$token" else token
-                                        expression = prefix + before + nativeToken + after + suffix
+                                        val guided = when (token) {
+                                            "CPLX(", "POLAR(" -> nativeToken + ",)"
+                                            "ⅈ" -> nativeToken
+                                            else -> nativeToken + ")"
+                                        }
+                                        expression = prefix + before + guided + after + suffix
                                         cursor = position + before.length + nativeToken.length
                                     }
                                 }) { Text(token) }
                             } }
-                        }
                     }
-                    val z = (retainedCalculation?.value as? CalculatorValue.Complex)?.value ?: previewComplex
-                    if (z != null) {
+                }
+            }, confirmButton = { TextButton(onClick = { complexPalette = false }) { Text("Fermer") } })
+    }
+    val detailValue = (retainedCalculation?.value as? CalculatorValue.Complex)?.value ?: previewComplex
+        ?: shownDecimalResult?.takeIf { numericDomain == NumericDomain.CPLX && booleanResult == null && listResult == null }
+            ?.let { com.example.calcstudiopro.domain.ComplexNumber(it, 0.0) }
+    if (complexDetails && detailValue != null) {
+        val z = detailValue
+        AlertDialog(onDismissRequest = { complexDetails = false }, title = { Text("Détail du résultat") },
+            text = {
+                Column {
+                        TextButton(onClick = {
+                            complexForm = ComplexForm.entries[(complexForm.ordinal + 1) % ComplexForm.entries.size]
+                            complexPreferences.edit().putString("form", complexForm.name).apply()
+                        }) { Text("Forme · ${complexForm.name} ↻") }
                         ComplexForm.entries.forEach { form ->
                             Text("${form.name} · ${complexDisplay(z, form, angleUnit)}")
                         }
@@ -1496,7 +1513,7 @@ internal fun CalculatorScreen(
                             TextButton(onClick = {
                                 val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                                 clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Complexe", complexCanonical(z)))
-                                complexPalette = false
+                                complexDetails = false
                             }) { Text("Copier") }
                             TextButton(onClick = {
                                 numericDomain = NumericDomain.CPLX
@@ -1506,12 +1523,11 @@ internal fun CalculatorScreen(
                                 cursor = expression.length
                                 completedDecimalResult = null
                                 completedIntegerResult = null
-                                complexPalette = false
+                                complexDetails = false
                             }) { Text("Éditer") }
                         }
-                    }
                 }
-            }, confirmButton = { TextButton(onClick = { complexPalette = false }) { Text("Fermer") } })
+            }, confirmButton = { TextButton(onClick = { complexDetails = false }) { Text("Fermer") } })
     }
     pendingComplexRecall?.let { value ->
         AlertDialog(onDismissRequest = { pendingComplexRecall = null },
@@ -1613,7 +1629,10 @@ internal fun CalculatorScreen(
                   ) {
                     val decimalBase = numberBase == NumberBase.DEC
                     CalculatorIndicator(numericDomain.name, "calculator-complex-mode",
-                        enabled = decimalBase, indicatorWidth = 44.dp) { complexPalette = true }
+                        enabled = decimalBase, indicatorWidth = 44.dp) {
+                        numericDomain = if (numericDomain == NumericDomain.REAL) NumericDomain.CPLX else NumericDomain.REAL
+                        complexPreferences.edit().putBoolean("enabled", numericDomain == NumericDomain.CPLX).apply()
+                    }
                     CalculatorIndicator(
                         if (isRadians) "RAD" else "DEG",
                         "calculator-angle-toggle",
@@ -1811,15 +1830,18 @@ internal fun CalculatorScreen(
                             Text("Q par défaut · Touchez Q ou R pour sélectionner", fontSize = 12.sp, color = colors.onSurfaceVariant)
                         } else if (resultText.isNotEmpty()) Box(
                             modifier = Modifier.fillMaxWidth().testTag("calculator-result-scroll")
-                                .horizontalScroll(rememberScrollState()),
+                                .horizontalScroll(rememberScrollState()).padding(end = 4.dp, bottom = 3.dp, top = 2.dp),
                             contentAlignment = Alignment.CenterEnd
                         ) {
                             Text(
                                 text = resultText,
                                 modifier = Modifier.widthIn(min = resultWidth).testTag("calculator-result")
-                                    .clickable(enabled = listResult != null) { showList = true },
+                                    .clickable(enabled = listResult != null || numericDomain == NumericDomain.CPLX && detailValue != null) {
+                                        if (listResult != null) showList = true else complexDetails = true
+                                    },
                                 fontSize = calculatedSize.sp,
                                 fontWeight = FontWeight.SemiBold,
+                                style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = true)),
                                 color = colors.onBackground,
                                 textAlign = androidx.compose.ui.text.style.TextAlign.End,
                                 maxLines = 1,
@@ -1888,9 +1910,9 @@ internal fun CalculatorScreen(
                                 val incompatibleWithList = listResult != null &&
                                     (key == "STO/RCL" && !isShiftActive || completedListResult && cursor == expression.length &&
                                         key in setOf("+", "−", "×", "÷", "1/x", "x²", "xʸ", "%"))
-                                val isEnabled = !incompatibleWithList && (key != "FUNC" || numberBase == NumberBase.DEC) && calculatorKeyEnabled(
+                                val isEnabled = !incompatibleWithList && (key !in setOf("FUNC", "CPLX") || numberBase == NumberBase.DEC) && calculatorKeyEnabled(
                                     key, numberBase, isShiftActive,
-                                    key == "." && isShiftActive && canInsertPowArgumentSeparator(expression)
+                                    key == "." && isShiftActive && canInsertPowArgumentSeparator(expression.take(cursor))
                                 )
                                 val secondaryLabel = when {
                                     key == "STO/RCL" -> "RCL"

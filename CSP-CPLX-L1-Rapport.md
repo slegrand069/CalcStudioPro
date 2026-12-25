@@ -4,7 +4,7 @@
 
 Version Android 1.2, code 3. Branche locale `feature/cplx-l1`, créée depuis le commit audité `85ccafd2c709a7ee461a03743ec87616f21c6b31`.
 
-Le calcul scientifique dispose d’un domaine REAL par défaut et d’un domaine CPLX mémorisé. La palette du bouton de domaine donne accès au symbole ⅈ, aux primitives, aux formes d’affichage et au détail du résultat. Les identifiants i et I restent disponibles. Les fonctions personnelles existantes homonymes gardent la priorité. L’accès `CSP.CPLX`, et les autres primitives préfixées par `CSP.`, permettent de choisir explicitement une primitive native.
+Le calcul scientifique dispose d’un domaine REAL par défaut et d’un domaine CPLX mémorisé. Depuis les corrections de recette, l’indicateur change directement le domaine, la touche CPLX ouvre la palette de saisie et un appui sur le résultat scalaire ouvre les formes et le détail. Les identifiants i et I restent disponibles. Les fonctions personnelles existantes homonymes gardent la priorité. L’accès `CSP.CPLX`, et les autres primitives préfixées par `CSP.`, permettent de choisir explicitement une primitive native.
 
 Les valeurs complexes finies sont transportées dans les expressions FUNC, les accumulateurs et les listes persistantes. Les opérations d’ordre exigent un réel. Les mémoires et ANS acceptent les scalaires complexes. Le codec mémoire version 2 relit la version 1. Le codec d’historique lit les versions 1 à 3 et conserve les composantes complexes dans la version 3. Les résultats historiques sont des instantanés.
 
