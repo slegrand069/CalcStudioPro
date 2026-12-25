@@ -428,9 +428,7 @@ private fun FunctionEditor(
             EditorField(parameters, { parameters = it }, "Paramètres", placeholder = "Aucun paramètre")
             EditorField(description, { description = it }, "Description facultative")
         }
-        FieldFrame("Définition mathématique", Modifier.fillMaxWidth().weight(1f)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Spacer(Modifier.weight(1f))
+        FieldFrame("Définition mathématique", Modifier.fillMaxWidth().weight(1f), trailing = {
                 IconButton(onClick = {
                     val next = nextDefinitionArgument(definition.text, definition.selection.end)
                     if (next != null) definition = definition.copy(selection = TextRange(next))
@@ -441,7 +439,7 @@ private fun FunctionEditor(
                         contentDescription = "Paramètre suivant"
                     })
                 }
-            }
+        }) {
                 BasicTextField(value = definition, onValueChange = { definition = it },
                     modifier = Modifier.fillMaxWidth().weight(1f).focusRequester(definitionFocus)
                         .verticalScroll(definitionScroll).testTag("personal-definition"),
@@ -603,12 +601,24 @@ private fun TestFunction(function: PersonalFunction, context: PersonalFunctionEv
 }
 
 @Composable
-private fun FieldFrame(label: String, modifier: Modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp), content: @Composable ColumnScope.() -> Unit) {
+private fun FieldFrame(
+    label: String,
+    modifier: Modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
+    trailing: (@Composable () -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(10.dp)
     Column(modifier.border(1.dp, colors.outline, shape).background(colors.surface, shape)
         .padding(horizontal = 12.dp, vertical = 6.dp)) {
-        Text(label, fontSize = 11.sp, color = colors.onSurfaceVariant)
+        if (trailing == null) {
+            Text(label, fontSize = 11.sp, color = colors.onSurfaceVariant)
+        } else {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(label, Modifier.weight(1f), fontSize = 11.sp, color = colors.onSurfaceVariant)
+                trailing()
+            }
+        }
         content()
     }
 }
