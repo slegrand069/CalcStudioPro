@@ -20,6 +20,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.graphics.SolidColor
@@ -331,13 +340,17 @@ private fun PreviewFunction(f: PersonalFunction, onBack: () -> Unit) {
             if (f.description.isNotEmpty()) Text(f.description, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(8.dp))
             Text("Définition", fontWeight = FontWeight.Bold)
-            Text(f.definition, Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp))
-                .padding(12.dp).horizontalScroll(rememberScrollState()), fontFamily = FontFamily.Monospace)
+            val colors = MaterialTheme.colorScheme
+            val highlighted = remember(f.definition, f.parameters, colors) {
+                PersonalSyntaxTransformation(f.parameters, colors).filter(androidx.compose.ui.text.AnnotatedString(f.definition)).text
+            }
+            Text(highlighted, Modifier.fillMaxWidth().background(colors.surfaceVariant, RoundedCornerShape(12.dp))
+                .padding(12.dp), fontFamily = FontFamily.Monospace, fontSize = 14.sp)
         }
     }
 }
 
-private enum class ToolCategory(val label: String) {
+internal enum class ToolCategory(val label: String) {
     PARAMETERS("Paramètres"), MATHS("Maths"), LOGIC("Logique"), ITERATIONS("Itérations"), LISTS("Listes et liaisons"), REFERENCES("Fonctions et mémoires")
 }
 
@@ -374,7 +387,20 @@ private fun FunctionEditor(
         val text = definition.text.replaceRange(start, end, token)
         definition = TextFieldValue(text, TextRange(start + caret))
     }
-    val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val definitionFocus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val definitionScroll = rememberScrollState()
+    var definitionLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    LaunchedEffect(definition.selection, definitionLayout, definitionScroll.viewportSize) {
+        val layout = definitionLayout ?: return@LaunchedEffect
+        val viewport = definitionScroll.viewportSize
+        if (viewport > 0 && definition.selection.end <= layout.layoutInput.text.length) {
+            val rect = layout.getCursorRect(definition.selection.end)
+            val top = definitionScroll.value
+            if (rect.top < top) definitionScroll.scrollTo(rect.top.toInt().coerceAtLeast(0))
+            else if (rect.bottom > top + viewport) definitionScroll.scrollTo((rect.bottom.toInt() - viewport).coerceAtLeast(0))
+        }
+    }
     val toolbar: @Composable () -> Unit = {
         FunctionToolbar(category, { category = it }, draft().parameters, evaluationContext,
             { insert(it, when {
@@ -382,37 +408,52 @@ private fun FunctionEditor(
                 it.contains(',') && it.contains('(') -> it.indexOf('(') + 1
                 else -> it.length
             }) },
-            { f -> val (token, caret) = personalCallInsertion(f); insert(token, caret) }, imeVisible)
+            { f -> val (token, caret) = personalCallInsertion(f); insert(token, caret) })
     }
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+    BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+      val metadataMax = maxHeight * 0.27f
+      Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onCancel, enabled = !busy) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Retour") }
             Text(if (page.duplicateOf != null) "Dupliquer ${page.duplicateOf}"
                 else if (page.original == null) "Nouvelle fonction" else "Modifier la fonction",
                 Modifier.weight(1f), fontSize = 22.sp, fontWeight = FontWeight.Bold)
-            IconButton(onClick = { help = true }) { Text("?", color = MaterialTheme.colorScheme.primary, fontSize = 22.sp) }
+            IconButton(onClick = { help = true }, modifier = Modifier.semantics {
+                contentDescription = "Aide · ${category.label}"
+            }) { Text("?", color = MaterialTheme.colorScheme.primary, fontSize = 22.sp) }
         }
-        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.fillMaxWidth().heightIn(max = metadataMax).verticalScroll(rememberScrollState()).padding(vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)) {
             EditorField(name, { name = it }, "Nom")
             EditorField(parameters, { parameters = it }, "Paramètres", placeholder = "Aucun paramètre")
             EditorField(description, { description = it }, "Description facultative")
-            FieldFrame("Définition mathématique", Modifier.fillMaxWidth().heightIn(min = 168.dp)) {
+        }
+        FieldFrame("Définition mathématique", Modifier.fillMaxWidth().weight(1f)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Spacer(Modifier.weight(1f))
+                IconButton(onClick = {
+                    val next = nextDefinitionArgument(definition.text, definition.selection.end)
+                    if (next != null) definition = definition.copy(selection = TextRange(next))
+                    definitionFocus.requestFocus()
+                    keyboard?.show()
+                }, modifier = Modifier.size(36.dp).focusProperties { canFocus = false }.testTag("personal-next-argument")) {
+                    Text("⇥", fontSize = 22.sp, modifier = Modifier.semantics {
+                        contentDescription = "Paramètre suivant"
+                    })
+                }
+            }
                 BasicTextField(value = definition, onValueChange = { definition = it },
-                    modifier = Modifier.fillMaxWidth().testTag("personal-definition"), minLines = 6,
-                    textStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 15.sp,
+                    modifier = Modifier.fillMaxWidth().weight(1f).focusRequester(definitionFocus)
+                        .verticalScroll(definitionScroll).testTag("personal-definition"),
+                    onTextLayout = { definitionLayout = it },
+                    textStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 14.sp,
                         color = MaterialTheme.colorScheme.onSurface),
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                    visualTransformation = remember(draft().parameters, syntaxColors) {
-                        PersonalSyntaxTransformation(draft().parameters, syntaxColors)
+                    visualTransformation = remember(draft().parameters, syntaxColors, definition.selection.end) {
+                        PersonalSyntaxTransformation(draft().parameters, syntaxColors, definition.selection.end)
                     })
-            }
-            if (!imeVisible) {
-                Spacer(Modifier.height(14.dp))
-                toolbar()
-            }
         }
-        if (imeVisible) toolbar()
+        toolbar()
         Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically) {
             if (page.original != null) {
@@ -426,10 +467,11 @@ private fun FunctionEditor(
             Button(onClick = { focus.clearFocus(); onSave(draft()) }, enabled = !busy, modifier = Modifier.weight(1.35f),
                 contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Enregistrer", fontSize = 12.sp) }
         }
+      }
     }
-    if (help) AlertDialog(onDismissRequest = { help = false }, title = { Text("Éditeur de fonction") },
-        text = { Column(Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState())) { Text(PERSONAL_LIST_HELP) } },
-        confirmButton = { TextButton(onClick = { help = false }) { Text("Fermer") } })
+    if (help) FullPage(onBack = { help = false }) {
+        FunctionHelpPage(category) { help = false }
+    }
     if (testing) FullPage(onBack = { testing = false }) {
         TestFunction(draft(), evaluationContext) { testing = false }
     }
@@ -440,19 +482,27 @@ private fun FunctionEditor(
 private fun FunctionToolbar(
     category: ToolCategory, onCategory: (ToolCategory) -> Unit, parameters: List<String>,
     context: PersonalFunctionEvaluationContext, onInsert: (String) -> Unit,
-    onFunction: (PersonalFunction) -> Unit, compact: Boolean
+    onFunction: (PersonalFunction) -> Unit
 ) {
     Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp))
         .padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (compact) {
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                ToolCategory.entries.forEach { ToolChip(it.label, category == it) { onCategory(it) } }
-            }
-        } else {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                ToolCategory.entries.forEach { ToolChip(it.label, category == it) { onCategory(it) } }
+        val scroll = rememberScrollState()
+        val selectedPosition = remember { mutableStateMapOf<ToolCategory, Pair<Int, Int>>() }
+        LaunchedEffect(category, selectedPosition[category], scroll.viewportSize) {
+            val (start, width) = selectedPosition[category] ?: return@LaunchedEffect
+            if (scroll.viewportSize > 0) {
+                if (start < scroll.value) scroll.animateScrollTo(start)
+                else if (start + width > scroll.value + scroll.viewportSize)
+                    scroll.animateScrollTo((start + width - scroll.viewportSize).coerceAtLeast(0))
             }
         }
+            Row(Modifier.fillMaxWidth().horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                ToolCategory.entries.forEach { item ->
+                    ToolChip(item.label, category == item, Modifier.onGloballyPositioned {
+                        selectedPosition[item] = it.positionInParent().x.toInt() to it.size.width
+                    }) { onCategory(item) }
+                }
+            }
         val tokens = when (category) {
             ToolCategory.PARAMETERS -> parameters.filter { it.isNotBlank() } + listOf("(", ")")
             ToolCategory.MATHS -> listOf("+", "−", "*", "/", "^", "(", ")", "π", "sqrt(", "ln(", "sin(", "cos(",
@@ -553,7 +603,7 @@ private fun TestFunction(function: PersonalFunction, context: PersonalFunctionEv
 }
 
 @Composable
-private fun FieldFrame(label: String, modifier: Modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp), content: @Composable () -> Unit) {
+private fun FieldFrame(label: String, modifier: Modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp), content: @Composable ColumnScope.() -> Unit) {
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(10.dp)
     Column(modifier.border(1.dp, colors.outline, shape).background(colors.surface, shape)
@@ -578,11 +628,11 @@ private fun PlainField(value: String, onChange: (String) -> Unit, modifier: Modi
 }
 
 @Composable
-private fun ToolChip(label: String, selected: Boolean, onClick: () -> Unit) {
+private fun ToolChip(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Surface(onClick = onClick, shape = RoundedCornerShape(24.dp),
         color = if (selected) colors.primaryContainer else colors.surface,
-        modifier = Modifier.height(40.dp)) {
+        modifier = modifier.height(40.dp)) {
         Box(Modifier.padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
             Text(label, fontSize = 12.sp, color = colors.primary)
         }

@@ -783,6 +783,7 @@ internal fun CalculatorScreen(
     }
 
     fun moveCursor(target: Int? = null, direction: Int = 0, toEnd: Boolean = false) {
+        val listWasValidated = completedListResult
         val mappedTarget = if (target != null && frozenPair != null && pairSourceBase != numberBase) {
             runCatching {
                 com.example.calcstudiopro.domain.ProgrammerExpressionConverter()
@@ -790,6 +791,7 @@ internal fun CalculatorScreen(
             }.getOrNull()
         } else target
         if (!prepareCursorEditing()) return
+        completedListResult = listWasValidated
         val editor = ExpressionCursor(expression, cursor).let { it.at(it.offset) }
         cursor = when {
             direction < 0 && toEnd -> editor.start().offset
@@ -1295,6 +1297,23 @@ internal fun CalculatorScreen(
 
 
     fun onKey(key: String) {
+        // A validated list starts a new entry even when the displayed caret is in the middle.
+        // Moving the caret explicitly calls prepareCursorEditing(), which clears this flag.
+        if (completedListResult) {
+            when (validatedListAction(key)) {
+                ListEntryAction.KEEP -> Unit
+                ListEntryAction.SCALAR_REQUIRED -> {
+                    errorMessage = "Résultat scalaire requis : utilisez GET ou SIZE dans une fonction"
+                    return
+                }
+                ListEntryAction.NEW_ENTRY -> {
+                    val fresh = ExpressionCursor(expression, cursor).freshListEntry()
+                    expression = fresh.text
+                    cursor = fresh.offset
+                    completedListResult = false
+                }
+            }
+        }
         if (key == "AC") {
             onKeyAtEnd(key)
             cursor = 0
