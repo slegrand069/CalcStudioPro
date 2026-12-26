@@ -6,13 +6,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class FinancePresentationTest {
-    @Test fun modesAreOrderedWithFinanceLastAndSecondaryRoutesBelongToTheirModes() {
+    @Test fun modesAreOrderedAndSecondaryRoutesBelongToTheirModes() {
         assertEquals(
-            listOf("calculator", "history", "converter", "statistics", "geometry", "arithmetic", "functions", "finance"),
+            listOf("calculator", "history", "converter", "statistics", "geometry", "arithmetic", "functions", "finance", "complexes"),
             availableModes.map { it.route }
         )
         assertEquals(
-            listOf("Calculatrice", "Historique", "Convertisseur", "Statistiques", "Géométrie", "Arithmétique", "Fonctions", "Finances"),
+            listOf("Calculatrice", "Historique", "Convertisseur", "Statistiques", "Géométrie", "Arithmétique", "Fonctions", "Finances", "Complexes"),
             availableModes.map { it.label }
         )
         assertTrue(availableModes.all { it.enabled })

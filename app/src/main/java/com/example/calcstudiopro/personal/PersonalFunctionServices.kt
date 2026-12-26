@@ -26,7 +26,7 @@ internal class ParsedFunctionDependencies(
     private fun calls(function: PersonalFunction): List<CalculatorEngine.CallSite>? {
         if (function.parameters.any { it in personalReservedNames }) return null
         val calls = engine.analyzeCalls(function.definition, function.parameters, context) ?: return null
-        val native = setOf("ln", "log", "exp", "sqrt", "sin", "cos", "tan", "asin", "acos", "atan", "pow", "IF", "APPROX") + algorithmReservedNames + com.example.calcstudiopro.domain.ListPrimitives.reserved + com.example.calcstudiopro.domain.ComplexFunctions.names
+        val native = setOf("ln", "log", "exp", "sqrt", "sin", "cos", "tan", "asin", "acos", "atan", "pow", "IF", "APPROX") + algorithmReservedNames + com.example.calcstudiopro.domain.ListPrimitives.reserved + com.example.calcstudiopro.domain.ComplexFunctions.names + com.example.calcstudiopro.domain.ComplexRoots.names
         return calls.takeIf { list -> list.all { it.name in native ||
             it.name.startsWith("CSP.") && it.name.removePrefix("CSP.") in com.example.calcstudiopro.domain.ComplexFunctions.names ||
             library.findByName(it.name) != null } }
@@ -113,7 +113,7 @@ internal data class PersonalCalculationPlan(val hasCalls: Boolean, val explicit:
 internal fun calculationPlan(expression: String, library: FunctionLibrary): PersonalCalculationPlan {
     val calls = Regex("""([A-Za-z_][A-Za-z0-9_]*)\s*\(""")
     val visited = mutableSetOf<String>()
-    val expensive = setOf("SUM", "PROD", "ITERATE", "WHILE", "COLLECT", "LIST", "APPEND", "ISPRIME", "COMB", "PERM", "GCD", "LCM")
+    val expensive = setOf("SUM", "PROD", "ITERATE", "WHILE", "COLLECT", "LIST", "APPEND", "ISPRIME", "COMB", "PERM", "GCD", "LCM") + com.example.calcstudiopro.domain.ComplexRoots.names
     fun costly(source: String): Boolean {
         val pending = ArrayDeque<String>()
         pending.add(source)
@@ -127,7 +127,7 @@ internal fun calculationPlan(expression: String, library: FunctionLibrary): Pers
         }
         return false
     }
-    val hasCalls = calls.findAll(expression).any { library.findByName(it.groupValues[1]) != null || it.groupValues[1] in com.example.calcstudiopro.domain.ListPrimitives.names }
+    val hasCalls = calls.findAll(expression).any { library.findByName(it.groupValues[1]) != null || it.groupValues[1] in com.example.calcstudiopro.domain.ListPrimitives.names || it.groupValues[1] in com.example.calcstudiopro.domain.ComplexRoots.names }
     return PersonalCalculationPlan(hasCalls, hasCalls && costly(expression))
 }
 

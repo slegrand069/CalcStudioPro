@@ -16,7 +16,8 @@ val availableModes = listOf(
     ModeDestination(route = "geometry", label = "Géométrie"),
     ModeDestination(route = "arithmetic", label = "Arithmétique"),
     ModeDestination(route = "functions", label = "Fonctions"),
-    ModeDestination(route = "finance", label = "Finances")
+    ModeDestination(route = "finance", label = "Finances"),
+    ModeDestination(route = "complexes", label = "Complexes")
 )
 
 fun activeModeRoute(route: String?): String = when {

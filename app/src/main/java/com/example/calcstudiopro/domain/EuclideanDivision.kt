@@ -15,7 +15,8 @@ data class EuclideanResult(val quotient: Long, val remainder: Long) {
     val scalar: Long get() = resolve()
 }
 
-data class CalculationEvaluation<T>(val scalar: T, val pair: EuclideanResult? = null)
+data class CalculationEvaluation<T>(val scalar: T, val pair: EuclideanResult? = null,
+    val diagnostics: List<PolynomialResult> = emptyList())
 
 /** Source range of the last Euclidean operation, used only to identify a final pair. */
 internal data class EuclideanSpan(val start: Int, val end: Int, val result: EuclideanResult) {

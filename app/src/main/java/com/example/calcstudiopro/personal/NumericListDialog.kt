@@ -10,9 +10,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.example.calcstudiopro.formatResult
+import com.example.calcstudiopro.domain.complex
 
 @Composable
 internal fun NumericListDialog(values: List<Double>, onClose: () -> Unit) {
+    val transfer = com.example.calcstudiopro.complex.LocalComplexTransfer.current
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text("Liste · ${values.size} élément${if (values.size > 1) "s" else ""}") },
@@ -30,6 +32,14 @@ internal fun NumericListDialog(values: List<Double>, onClose: () -> Unit) {
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onClose) { Text("Fermer") } }
+        confirmButton = {
+            if (values.isNotEmpty()) TextButton(onClick = {
+                val list = values as? com.example.calcstudiopro.domain.NumericList
+                transfer(values.indices.map { i -> list?.scalar(i)?.complex()
+                    ?: com.example.calcstudiopro.domain.ComplexNumber(values[i], 0.0) }, "Liste")
+                onClose()
+            }) { Text("Vers le plan") }
+            TextButton(onClick = onClose) { Text("Fermer") }
+        }
     )
 }

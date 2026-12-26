@@ -25,6 +25,9 @@ internal class CalculationControl(
     private var iterations = 0L
     private var total: Long? = null
     private var listNodes = 0
+    private val rootResults = mutableListOf<PolynomialResult>()
+    val diagnostics: List<PolynomialResult> get() = rootResults.toList()
+    fun recordRoots(result: PolynomialResult) { if (rootResults.size < 16) rootResults.add(result) }
     val iterationsPerformed: Long get() = iterations
     val stepsPerformed: Long get() = steps
 

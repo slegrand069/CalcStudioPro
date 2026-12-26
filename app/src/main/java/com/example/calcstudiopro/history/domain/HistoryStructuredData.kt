@@ -6,6 +6,7 @@ import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.util.Base64
 import com.example.calcstudiopro.domain.ComplexNumber
+import com.example.calcstudiopro.domain.*
 
 /** Immutable snapshot of the inputs and outputs that were available when an operation was saved. */
 data class HistoryStructuredData(
@@ -17,7 +18,8 @@ data class HistoryStructuredData(
     val complexResult: ComplexNumber? = null,
     val complexList: List<ComplexNumber>? = null,
     val numericDomain: String? = null,
-    val angleUnit: String? = null
+    val angleUnit: String? = null,
+    val rootResults: List<PolynomialResult> = emptyList()
 )
 
 /** [numericValue] is the original finite value, never parsed back from rounded display text. */
@@ -26,7 +28,7 @@ data class HistoryDatum(val label: String, val displayValue: String, val numeric
 /** Versioned, bounded storage codec. Older JSON details safely decode as null and keep their legacy card. */
 object HistoryStructuredDataCodec {
     private const val PREFIX = "csp-history-v2:"
-    private const val VERSION = 3
+    private const val VERSION = 4
     private const val MAX_ENCODED_CHARS = 8_000_000
     private const val MAX_ITEMS_PER_GROUP = 100_000
 
@@ -55,6 +57,21 @@ object HistoryStructuredDataCodec {
             }
             writeText(output, data.numericDomain.orEmpty())
             writeText(output, data.angleUnit.orEmpty())
+            require(data.rootResults.size <= 16)
+            output.writeInt(data.rootResults.size)
+            data.rootResults.forEach { r ->
+                require(r.roots.size <= 10_000)
+                output.writeInt(r.degree); output.writeInt(r.passes); output.writeLong(r.steps)
+                writeText(output, r.status)
+                require(r.warnings.size <= 100); output.writeInt(r.warnings.size); r.warnings.forEach { writeText(output, it) }
+                output.writeInt(r.roots.size)
+                r.roots.forEach { d ->
+                    output.writeDouble(d.value.re); output.writeDouble(d.value.im)
+                    output.writeBoolean(d.absoluteResidual != null); d.absoluteResidual?.let(output::writeDouble)
+                    output.writeDouble(d.normalizedResidual); output.writeDouble(d.displacement)
+                    output.writeInt(d.estimatedMultiplicity); output.writeDouble(d.dispersion); output.writeBoolean(d.exactZeroFactor)
+                }
+            }
         }
         append(Base64.getUrlEncoder().withoutPadding().encodeToString(bytes.toByteArray()))
         require(length <= MAX_ENCODED_CHARS) { "Historique trop volumineux" }
@@ -85,7 +102,21 @@ object HistoryStructuredDataCodec {
                 } else null
                 val domain = if (version >= 3) readText(input, version).ifEmpty { null } else null
                 val angle = if (version >= 3) readText(input, version).ifEmpty { null } else null
-                val data = HistoryStructuredData(operation, inputs, results, details, values, complex, complexList, domain, angle)
+                val roots = if (version >= 4) {
+                    val count = input.readInt().also { require(it in 0..16) }
+                    List(count) {
+                        val degree = input.readInt().also { require(it in 0..10_000) }
+                        val passes = input.readInt(); val steps = input.readLong(); val status = readText(input, version)
+                        val warnings = List(input.readInt().also { require(it in 0..100) }) { readText(input, version) }
+                        val diagnostics = List(input.readInt().also { require(it in 0..10_000) }) {
+                            val z = ComplexNumber(input.readDouble(), input.readDouble())
+                            val absolute = if (input.readBoolean()) input.readDouble() else null
+                            RootDiagnostic(z, absolute, input.readDouble(), input.readDouble(), input.readInt(), input.readDouble(), input.readBoolean())
+                        }
+                        PolynomialResult(degree, diagnostics, passes, steps, status, warnings)
+                    }
+                } else emptyList()
+                val data = HistoryStructuredData(operation, inputs, results, details, values, complex, complexList, domain, angle, roots)
                 require(input.available() == 0)
                 data
             }

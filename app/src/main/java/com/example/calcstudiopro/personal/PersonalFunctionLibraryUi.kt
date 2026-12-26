@@ -1,5 +1,7 @@
 package com.example.calcstudiopro.personal
 
+import com.example.calcstudiopro.domain.complex
+
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
@@ -545,6 +547,7 @@ private fun EditorField(value: String, onChange: (String) -> Unit, label: String
 
 @Composable
 private fun TestFunction(function: PersonalFunction, context: PersonalFunctionEvaluationContext, onBack: () -> Unit) {
+    val transfer = com.example.calcstudiopro.complex.LocalComplexTransfer.current
     var arguments by remember(function.id, function.parameters) {
         mutableStateOf(List(function.parameters.size) { "" })
     }
@@ -594,6 +597,10 @@ private fun TestFunction(function: PersonalFunction, context: PersonalFunctionEv
                         }
                     }, { it.message ?: "Erreur de calcul" }),
                         Modifier.testTag("personal-test-result").clickable(enabled = list != null) { showList = true }, fontFamily = FontFamily.Monospace)
+                    outcome.getOrNull()?.let { value ->
+                        if (value is ScientificValue.Number || value is ScientificValue.ComplexValue)
+                            TextButton(onClick = { transfer(listOf(value.complex()), function.name) }) { Text("Vers le plan") }
+                    }
                 }
             }
         }

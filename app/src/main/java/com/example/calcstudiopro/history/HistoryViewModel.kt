@@ -23,6 +23,19 @@ data class HistoryUiState(
 )
 
 class HistoryViewModel(private val repository: HistoryRepository) : ViewModel() {
+    internal fun recordResolution(expression: String, result: com.example.calcstudiopro.domain.PolynomialResult) {
+        val roots = result.roots.map { it.value }
+        viewModelScope.launch {
+            runCatching {
+                repository.add(NewHistoryEntry(sourceMode = HistoryModes.SCIENTIFIC_CALCULATOR,
+                    description = expression, displayResult = "${roots.size} racines · ${result.status}",
+                    reusableValue = null, reusableValueType = null,
+                    structuredData = HistoryStructuredData(operation = "Résolution complexe",
+                        inputs = listOf(HistoryDatum("Expression", expression)), complexList = roots,
+                        numericDomain = "CPLX", rootResults = listOf(result))))
+            }.onFailure(::showError)
+        }
+    }
     internal fun recordComplexCalculation(expression: String, display: String,
         value: com.example.calcstudiopro.domain.ComplexNumber?,
         list: com.example.calcstudiopro.domain.NumericList?, angle: String) {

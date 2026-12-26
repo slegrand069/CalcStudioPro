@@ -42,6 +42,7 @@ import com.example.calcstudiopro.history.domain.HistoryDatum
 import com.example.calcstudiopro.history.domain.HistoryModes
 import com.example.calcstudiopro.history.domain.CalculatorHistoryValue
 import com.example.calcstudiopro.history.domain.HistoryEntry
+import com.example.calcstudiopro.domain.ComplexNumber
 
 @Composable
 fun HistoryRoute(
@@ -154,6 +155,7 @@ private fun HistoryEntryCard(
     onDelete: () -> Unit,
     onReuseValue: (String) -> Unit
 ) {
+    val transfer = com.example.calcstudiopro.complex.LocalComplexTransfer.current
     val reusableExpression = remember(entry.reusableValue, entry.reusableValueType) {
         CalculatorHistoryValue.toCalculatorExpression(entry.reusableValue, entry.reusableValueType)
     }
@@ -205,6 +207,11 @@ private fun HistoryEntryCard(
                     Icon(Icons.Default.Delete, contentDescription = "Supprimer ce calcul")
                 }
             }
+            val planValues = structured?.complexList ?: structured?.complexResult?.let { listOf(it) }
+                ?: structured?.numericList?.map { ComplexNumber(it, 0.0) }
+                ?: entry.reusableValue?.takeIf { entry.reusableValueType == com.example.calcstudiopro.history.domain.HistoryValueTypes.DECIMAL_DOUBLE }
+                    ?.toDoubleOrNull()?.takeIf { it.isFinite() }?.let { listOf(ComplexNumber(it, 0.0)) }
+            if (!planValues.isNullOrEmpty()) TextButton(onClick = { transfer(planValues, "Historique") }) { Text("Vers le plan") }
             if (structured != null && (structured.inputs.isNotEmpty() || structured.results.isNotEmpty() || structured.details.isNotEmpty())) {
                 TextButton(
                     onClick = { expanded = !expanded },
@@ -225,6 +232,11 @@ private fun HistoryEntryCard(
                     if (structured.details.isNotEmpty()) {
                         Text("Données et informations", style = MaterialTheme.typography.titleSmall)
                         DetailsList(entry.id, "details", structured.details)
+                    }
+                    structured.rootResults.forEach { r ->
+                        Text("${r.status} · ${r.passes} passes · ${r.steps} étapes")
+                        r.warnings.forEach { Text(it) }
+                        r.roots.forEachIndexed { i, d -> Text("${i + 1} · ${d.value} · résidu ${d.normalizedResidual} · mult. ${d.estimatedMultiplicity}") }
                     }
                 }
             }

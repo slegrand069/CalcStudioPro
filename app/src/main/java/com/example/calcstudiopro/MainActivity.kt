@@ -77,6 +77,7 @@ import com.example.calcstudiopro.settings.ResultPresentation
 import com.example.calcstudiopro.settings.SettingsRoute
 import com.example.calcstudiopro.settings.SettingsViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.calcstudiopro.complex.*
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -179,13 +180,23 @@ class MainActivity : ComponentActivity() {
                 val functionGraphNavigationViewModel: FunctionGraphNavigationViewModel = viewModel()
                 val functionGraphViewportMemory: FunctionGraphViewportMemory = viewModel()
                 val financeViewModel: FinanceViewModel = viewModel()
+                val complexWorkspace: ComplexWorkspace = viewModel()
                 val appSettings by settingsViewModel.state.collectAsState()
                 val currentBackStackEntry by navController.currentBackStackEntryAsState()
                 var isModeSelectorVisible by remember { mutableStateOf(false) }
                 var nextCalculatorInputId by remember { mutableLongStateOf(0L) }
                 var pendingCalculatorInput by remember { mutableStateOf<CalculatorInputRequest?>(null) }
+                val sendToPlan: (List<com.example.calcstudiopro.domain.ComplexNumber>, String) -> Unit = { values, label ->
+                    complexWorkspace.transfer(values, label)
+                    navController.navigate("complexes") { launchSingleTop = true }
+                }
+                CompositionLocalProvider(LocalComplexTransfer provides sendToPlan) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     NavHost(navController = navController, startDestination = "calculator") {
+                        composable("complexes") {
+                            ComplexRoute(complexWorkspace, appSettings.settings.angleUnit,
+                                { isModeSelectorVisible = true }, historyViewModel::recordResolution)
+                        }
                         financeDestinations(navController, financeViewModel) { isModeSelectorVisible = true }
                         composable("calculator") {
                             CalculatorScreen(
@@ -196,6 +207,7 @@ class MainActivity : ComponentActivity() {
                                 onComplexValidated = { source, display, value, list, angle ->
                                     historyViewModel.recordComplexCalculation(source, display, value, list, angle)
                                 },
+                                onResolutionValidated = historyViewModel::recordResolution,
                                 recalledInput = pendingCalculatorInput,
                                 onRecalledInputConsumed = { pendingCalculatorInput = null },
                                 initialAngleUnit = appSettings.settings.angleUnit,
@@ -349,6 +361,7 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                 }
+                }
             }
         }
     }
@@ -426,7 +439,8 @@ internal fun CalculatorScreen(
     memoryStore: CalculatorMemoryStore? = null,
     personalStore: PersonalFunctionStore? = null,
     onListValidated: (String, String, List<Double>) -> Unit = { _, _, _ -> },
-    onComplexValidated: (String, String, com.example.calcstudiopro.domain.ComplexNumber?, com.example.calcstudiopro.domain.NumericList?, String) -> Unit = { _, _, _, _, _ -> }
+    onComplexValidated: (String, String, com.example.calcstudiopro.domain.ComplexNumber?, com.example.calcstudiopro.domain.NumericList?, String) -> Unit = { _, _, _, _, _ -> },
+    onResolutionValidated: (String, com.example.calcstudiopro.domain.PolynomialResult) -> Unit = { _, _ -> }
 ) {
     val colors = MaterialTheme.colorScheme
     val engine = remember { CalculatorEngine() }
@@ -1191,7 +1205,9 @@ internal fun CalculatorScreen(
                                         completedListResult = true
                                         validatedNumericList = typed.values
                                         completedDecimalResult = null
-                                        if ((0 until typed.values.size).any { typed.values.scalar(it) is ScientificValue.ComplexValue })
+                                        if (evaluation.diagnostics.isNotEmpty())
+                                            evaluation.diagnostics.forEach { onResolutionValidated(source, it) }
+                                        else if ((0 until typed.values.size).any { typed.values.scalar(it) is ScientificValue.ComplexValue })
                                             onComplexValidated(source, listPreview(typed.values), null, typed.values, angleUnit.name)
                                         else onListValidated(source, listPreview(typed.values), typed.values)
                                     } else {
@@ -1496,6 +1512,7 @@ internal fun CalculatorScreen(
             ?.let { com.example.calcstudiopro.domain.ComplexNumber(it, 0.0) }
     if (complexDetails && detailValue != null) {
         val z = detailValue
+        val transferToPlan = LocalComplexTransfer.current
         AlertDialog(onDismissRequest = { complexDetails = false }, title = { Text("Détail du résultat") },
             text = {
                 Column {
@@ -1510,6 +1527,7 @@ internal fun CalculatorScreen(
                         Text("Argument · " + if (z.isZero) "indéfini" else angleUnit.fromRadians(z.argument()).toString() +
                             if (angleUnit == AngleUnit.DEGREES) "°" else " rad")
                         Row {
+                            TextButton(onClick = { complexDetails = false; transferToPlan(listOf(z), "Résultat") }) { Text("Plan") }
                             TextButton(onClick = {
                                 val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                                 clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Complexe", complexCanonical(z)))
@@ -1835,7 +1853,7 @@ internal fun CalculatorScreen(
                         ) {
                             Text(
                                 text = resultText,
-                                modifier = Modifier.widthIn(min = resultWidth).testTag("calculator-result")
+                                    modifier = Modifier.widthIn(min = resultWidth).padding(horizontal = 3.dp, vertical = 2.dp).testTag("calculator-result")
                                     .clickable(enabled = listResult != null || numericDomain == NumericDomain.CPLX && detailValue != null) {
                                         if (listResult != null) showList = true else complexDetails = true
                                     },
@@ -1860,6 +1878,14 @@ internal fun CalculatorScreen(
                                 Modifier.testTag("calculator-representation-partial"),
                                 fontSize = 12.sp, color = colors.onSurfaceVariant
                             )
+                        }
+                        if (numberBase == NumberBase.DEC && numericDomain == NumericDomain.REAL &&
+                            listResult == null && displayedBoolean == null && shownDecimalResult != null) {
+                            val transfer = LocalComplexTransfer.current
+                            val value = shownDecimalResult!!
+                            TextButton(onClick = { transfer(listOf(com.example.calcstudiopro.domain.ComplexNumber(value, 0.0)), "Résultat") }) {
+                                Text("Vers le plan")
+                            }
                         }
                         val statusSignature = if (numberBase == NumberBase.DEC && retainedCalculation == null)
                             contextualSignature(expression, cursor, personalLibrary) else null

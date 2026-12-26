@@ -25,8 +25,9 @@ class CalculatorEngine {
         val rootName = function?.name ?: Regex("""\s*([A-Za-z_][A-Za-z0-9_]*)\s*\([^()]*\)\s*""")
             .matchEntire(expression)?.groupValues?.get(1)
         val state = EvaluationState(control = control, rootName = rootName)
-        return if (function == null) Parser(expression, context.angleUnit, context, state).parse()
+        val result = if (function == null) Parser(expression, context.angleUnit, context, state).parse()
         else CalculationEvaluation(evaluateFunction(function, typedArguments ?: arguments.map { ScientificValue.Number(it) }, context, state))
+        return result.copy(diagnostics = control.diagnostics)
     }
 
     internal fun analyzeCalls(definition: String, parameters: List<String>, context: PersonalFunctionEvaluationContext): List<CallSite>? {
@@ -388,7 +389,7 @@ class CalculatorEngine {
                 val nameStart = pos
                 while (pos < input.length && input[pos].isLetter()) pos++
                 val native = input.substring(nameStart, pos)
-                require(native in ComplexFunctions.names && eat('(')) { "Primitive complexe inconnue" }
+                require(native in ComplexFunctions.names + ComplexRoots.names && eat('(')) { "Primitive complexe inconnue" }
                 return parseCall("CSP.$native", start, pos - 1)
             }
             if (context != null && eat('π')) return number(PI)
@@ -502,6 +503,10 @@ class CalculatorEngine {
                 return PersonalPrimitives.evaluate(name, args, angleUnit, state.control)
             context?.functions?.findByName(name)?.let { return CalculatorEngine().evaluateFunction(it, args, context, state) }
             val complexName = name.removePrefix("CSP.")
+            if (complexName in ComplexRoots.names) {
+                require(context?.domain == NumericDomain.CPLX) { "Mode CPLX requis" }
+                return ComplexRoots.invoke(complexName, args, state.control)
+            }
             if (complexName in ComplexFunctions.names) {
                 require(context?.domain == NumericDomain.CPLX) { "Mode CPLX requis" }
                 return ComplexFunctions.invoke(complexName, args, angleUnit)
