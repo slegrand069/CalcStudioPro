@@ -353,7 +353,7 @@ private fun PreviewFunction(f: PersonalFunction, onBack: () -> Unit) {
 }
 
 internal enum class ToolCategory(val label: String) {
-    PARAMETERS("Paramètres"), MATHS("Maths"), LOGIC("Logique"), ITERATIONS("Itérations"), LISTS("Listes et liaisons"), REFERENCES("Fonctions et mémoires")
+    PARAMETERS("Paramètres"), MATHS("Maths"), COMPLEX("Complexes"), LOGIC("Logique"), ITERATIONS("Itérations"), LISTS("Listes et liaisons"), REFERENCES("Fonctions et mémoires")
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -405,11 +405,19 @@ private fun FunctionEditor(
     }
     val toolbar: @Composable () -> Unit = {
         FunctionToolbar(category, { category = it }, draft().parameters, evaluationContext,
-            { insert(it, when {
-                it.startsWith("SUM(i,") || it.startsWith("PROD(i,") || it.startsWith("ITERATE(i,") || it.startsWith("COLLECT(i,") -> it.indexOf(',') + 1
-                it.contains(',') && it.contains('(') -> it.indexOf('(') + 1
-                else -> it.length
-            }) },
+            { template ->
+                val name = template.substringBefore('(')
+                val native = name in (com.example.calcstudiopro.domain.ComplexFunctions.names + com.example.calcstudiopro.domain.ComplexRoots.names)
+                val token = if (native && evaluationContext.functions.findByName(name) != null) "CSP.$template" else template
+                val caret = when {
+                    token.contains("LIST(") -> token.indexOf("LIST(") + 5
+                    token.startsWith("SUM(i,") || token.startsWith("PROD(i,") || token.startsWith("ITERATE(i,") || token.startsWith("COLLECT(i,") -> token.indexOf(',') + 1
+                    token.contains('(') && !token.endsWith(")") -> token.length
+                    token.contains(',') && token.contains('(') -> token.indexOf('(') + 1
+                    else -> token.length
+                }
+                insert(token, caret)
+            },
             { f -> val (token, caret) = personalCallInsertion(f); insert(token, caret) })
     }
     BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
@@ -508,6 +516,8 @@ private fun FunctionToolbar(
             ToolCategory.MATHS -> listOf("+", "−", "*", "/", "^", "(", ")", "π", "sqrt(", "ln(", "sin(", "cos(",
                 "MOD(,)", "QUOT(,)", "FLOOR(", "CEIL(", "TRUNC(", "ROUND(", "GCD(,)", "LCM(,)",
                 "ISINT(", "ISPRIME(", "COMB(,)", "PERM(,)", "ATAN2(,)")
+            ToolCategory.COMPLEX -> listOf("ⅈ", "CPLX(,)", "POLAR(,)", "RE(", "IM(", "ABS(", "ARG(", "CONJ(",
+                "UNITYROOTS(", "NROOTS(,)", "POLYROOTS(LIST(,))")
             ToolCategory.ITERATIONS -> listOf("SUM(i,,,)", "SUM(i,,,,)", "PROD(i,,,)", "PROD(i,,,,)",
                 "ITERATE(i,,,,)", "ITERATE(i,,,,,)", "WHILE(,,)", "ACC")
             ToolCategory.LISTS -> listOf("LIST()", "LIST(,)", "APPEND(,)", "GET(,)", "SIZE(", "LET(,,)", "COLLECT(i,,,)", "COLLECT(i,,,,)", "COLLECT(i,,,,,)")
@@ -554,7 +564,7 @@ private fun TestFunction(function: PersonalFunction, context: PersonalFunctionEv
     var result by remember { mutableStateOf<Result<ScientificValue>?>(null) }
     var showList by remember { mutableStateOf(false) }
     val list = (result?.getOrNull() as? ScientificValue.ListValue)?.values
-    if (showList && list != null) NumericListDialog(list) { showList = false }
+    if (showList && list != null) NumericListDialog(list, "Liste FUNC · ${function.name}") { showList = false }
     val runner = rememberCalculationRunner()
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         PageHeader("Tester la fonction", onBack)
@@ -599,7 +609,7 @@ private fun TestFunction(function: PersonalFunction, context: PersonalFunctionEv
                         Modifier.testTag("personal-test-result").clickable(enabled = list != null) { showList = true }, fontFamily = FontFamily.Monospace)
                     outcome.getOrNull()?.let { value ->
                         if (value is ScientificValue.Number || value is ScientificValue.ComplexValue)
-                            TextButton(onClick = { transfer(listOf(value.complex()), function.name) }) { Text("Vers le plan") }
+                            TextButton(onClick = { transfer(listOf(value.complex()), "Résultat FUNC · ${function.name}") }) { Text("Vers le plan") }
                     }
                 }
             }

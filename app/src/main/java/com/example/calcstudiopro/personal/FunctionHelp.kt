@@ -50,8 +50,22 @@ internal val functionHelpSections = listOf(
             "Nombre de choix sans ordre ou avec ordre, pour 0 ≤ k ≤ n.",
             "COMB(5,2)+PERM(5,2)", "30")
     )),
+    FunctionHelpSection("Complexes", listOf(
+        entry("Racines complexes", "NROOTS(z,n), UNITYROOTS(n), POLYROOTS(liste)",
+            "En CPLX, NROOTS renvoie les n racines de z et UNITYROOTS les solutions de z^n=1. n est un entier de 1 à 10000. POLYROOTS accepte les coefficients de degré décroissant, jusqu’au degré 20. Une fonction personnelle homonyme garde la priorité. Utilisez CSP.NROOTS, CSP.UNITYROOTS ou CSP.POLYROOTS pour forcer la primitive.",
+            "POLYROOTS(LIST(1,-3,CPLX(3,1)))", "Liste de 1+ⅈ et 2−ⅈ"),
+        entry("Racines de l’unité", "CSP.UNITYROOTS(n)",
+            "Les racines sont ordonnées par indice angulaire. Pour z=0, NROOTS conserve n zéros. Les multiplicités polynomiales proches sont estimées.",
+            "CSP.NROOTS(16,4)", "Liste des quatre racines quatrièmes de 16"),
+        entry("Plan et scènes", "MODE → Complexes",
+            "Un point porte une valeur complexe, une série regroupe des points et une scène conserve séries et vue. Maximum 16 séries et 10000 points au total, séries masquées incluses. Les imports sont des instantanés. La provenance reste conservée. Une courbe FUNC ne change qu’après actualisation explicite.",
+            "CSP.CPLX(2,3)", "2+3ⅈ"),
+        entry("Construction", "CPLX(re,im), POLAR(module,angle), RE(z), IM(z), ABS(z), ARG(z), CONJ(z)",
+            "Le domaine CPLX et le mode DEG/RAD gouvernent les appels. ARG(0) est indéfini.",
+            "ARG(CPLX(2,3))", "Environ 56.31 en DEG")
+    )),
     FunctionHelpSection("Logique", listOf(
-        entry("Booléens et comparaisons", "TRUE, FALSE, a=b, a!=b, a<b, a<=b, a>b, a>=b",
+        entry("Booléens et comparaisons", "TRUE, FALSE, a=b, a≠b, a<b, a<=b, a>b, a>=b",
             "Les signes ≠, ≤ et ≥ sont aussi acceptés. Les comparaisons sont strictes. Une chaîne compare les voisins. Un nombre nul est faux.",
             "0<=3<10", "TRUE"),
         entry("Opérateurs logiques", "NOT a, a AND b, a OR b",

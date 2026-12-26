@@ -13,8 +13,15 @@ internal enum class SeriesStyle { POINTS, LINE, VECTORS }
 internal data class SceneSource(
     val kind: String = "manuel", val label: String = "Manuel", val functionId: String? = null,
     val functionName: String? = null, val from: Double = 0.0, val to: Double = 1.0,
-    val count: Int = 200, val angle: AngleUnit = AngleUnit.DEGREES, val memoryState: String = ""
+    val count: Int = 200, val angle: AngleUnit = AngleUnit.DEGREES, val memoryState: String = "",
+    val definition: String? = null
 )
+internal fun SceneSource.provenance(): String = when (kind) {
+    "manuel" -> "Point manuel"
+    "fonction" -> "FUNC $functionName · [$from, $to] · $count échantillons"
+    "import", "résolution", "transformation", "opération", "export" -> label
+    else -> label.ifBlank { "Source ancienne" }
+}
 internal data class ScenePoint(val id: String = sceneId(), val value: ComplexNumber?,
     val error: String? = null, val diagnostic: String? = null)
 internal data class ComplexSeries(
@@ -41,7 +48,9 @@ internal data class ComplexViewport(val re: Double = 0.0, val im: Double = 0.0, 
             if (points.isEmpty() || width <= 0 || height <= 0) return ComplexViewport()
             val x0 = points.minOf { it.re }; val x1 = points.maxOf { it.re }
             val y0 = points.minOf { it.im }; val y1 = points.maxOf { it.im }
-            val scale = max((x1 / width - x0 / width), (y1 / height - y0 / height)) * 1.25
+            val usefulWidth = max(1.0, width - 40.0)
+            val usefulHeight = max(1.0, height - 40.0)
+            val scale = max((x1 / usefulWidth - x0 / usefulWidth), (y1 / usefulHeight - y0 / usefulHeight)) / 0.6
             return ComplexViewport(x0 / 2 + x1 / 2, y0 / 2 + y1 / 2,
                 if (scale.isFinite() && scale > 0) scale.coerceIn(1e-12, 1e12) else 0.025)
         }
@@ -76,7 +85,8 @@ internal object SceneOperations {
             ScenePoint(value = z, error = p.error)
         }
         return ComplexSeries(label = "${series.label} · $op", points = points, style = series.style,
-            color = (series.color + 1) % 6, source = SceneSource("transformation", "$op · ${parameter.re}, ${parameter.im}"))
+            color = (series.color + 1) % 6, source = SceneSource("transformation",
+                if (op == "Conjugaison") "$op de ${series.label}" else "$op de ${series.label} · ${parameter.re}, ${parameter.im}"))
     }
     fun sample(function: PersonalFunction, context: PersonalFunctionEvaluationContext, from: Double, to: Double,
         count: Int, control: CalculationControl): ComplexSeries {
@@ -98,6 +108,6 @@ internal object SceneOperations {
         }
         return ComplexSeries(label = function.name, points = points, style = SeriesStyle.LINE,
             source = SceneSource("fonction", function.name, function.id, function.name, from, to, count, context.angleUnit,
-                CalculatorMemoryCodec.encode(CalculatorMemories(values = CalculatorMemories().values + context.memories))))
+                CalculatorMemoryCodec.encode(CalculatorMemories(values = CalculatorMemories().values + context.memories)), function.definition))
     }
 }

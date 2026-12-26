@@ -30,7 +30,7 @@ internal object ComplexSceneCodec {
                 .put("source", JSONObject().put("kind", src.kind).put("label", src.label)
                     .put("functionId", src.functionId ?: JSONObject.NULL).put("functionName", src.functionName ?: JSONObject.NULL)
                     .put("from", bits(src.from)).put("to", bits(src.to)).put("count", src.count).put("angle", src.angle.name)
-                    .put("memoryState", src.memoryState)))
+                    .put("memoryState", src.memoryState).put("definition", src.definition ?: JSONObject.NULL)))
         }
         return JSONObject().put("series", series).put("view", JSONObject().put("re", bits(s.view.re))
             .put("im", bits(s.view.im)).put("scale", bits(s.view.unitsPerPixel)))
@@ -60,7 +60,7 @@ internal object ComplexSceneCodec {
                 s.getInt("color").also { require(it in 0..5) }, s.getBoolean("visible"),
                 SceneSource(src.getString("kind"), src.getString("label"), optional("functionId"), optional("functionName"),
                     number(src, "from"), number(src, "to"), src.getInt("count").also { require(it in 0..10_000) },
-                    AngleUnit.valueOf(src.getString("angle")), src.optString("memoryState"))))
+                    AngleUnit.valueOf(src.getString("angle")), src.optString("memoryState"), optional("definition"))))
         }
         return result
     }

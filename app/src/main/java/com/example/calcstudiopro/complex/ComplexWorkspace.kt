@@ -20,11 +20,15 @@ internal class ComplexWorkspace(application: Application) : AndroidViewModel(app
         private set
     var error by mutableStateOf<String?>(null)
         private set
+    var resolutionTab by mutableIntStateOf(0)
+        private set
     val scene get() = archive.session
     init {
         viewModelScope.launch {
             val loaded = withContext(Dispatchers.IO) { runCatching { store.load() } }
             loaded.onSuccess { archive = it; ready = true }.onFailure { error = "Lecture des scènes impossible. Fichier conservé." }
+            val prefs = application.getSharedPreferences("complex_ui", 0)
+            resolutionTab = prefs.getInt("resolution_tab", 0).coerceIn(0, 2)
             if (ready) for (first in writes) {
                 delay(400)
                 var snapshot = first
@@ -35,6 +39,19 @@ internal class ComplexWorkspace(application: Application) : AndroidViewModel(app
         }
     }
     fun dismissError() { error = null }
+    fun selectResolutionTab(index: Int) {
+        resolutionTab = index.coerceIn(0, 2)
+        getApplication<Application>().getSharedPreferences("complex_ui", 0).edit().putInt("resolution_tab", resolutionTab).apply()
+    }
+    fun canAdd(points: Int): Boolean {
+        val reason = when {
+            scene.series.size >= 16 -> "Limite de 16 séries atteinte"
+            points > 10_000 - scene.series.sumOf { it.points.size } -> "Limite de 10000 points atteinte"
+            else -> null
+        }
+        if (reason != null) error = reason
+        return reason == null
+    }
     fun change(updated: SceneArchive) {
         if (!ready) return
         if (updated.named.size > 50 || updated.named.keys.any { it.isBlank() || it.length > 100 }) {
@@ -45,11 +62,13 @@ internal class ComplexWorkspace(application: Application) : AndroidViewModel(app
         writes.trySend(updated)
     }
     fun update(scene: ComplexScene) = change(archive.copy(session = scene))
-    fun add(series: ComplexSeries) {
-        runCatching { update(scene.add(series)) }.onFailure { error = it.message }
+    fun add(series: ComplexSeries): Boolean {
+        if (!canAdd(series.points.size)) return false
+        return runCatching { update(scene.add(series)); true }.onFailure { error = it.message }.getOrDefault(false)
     }
     fun transfer(values: List<ComplexNumber>, label: String) {
-        add(SceneOperations.values(label, values, SceneSource("import", label),
+        val source = "$label · " + if (values.size == 1) com.example.calcstudiopro.complexDisplay(values.first()) else "${values.size} valeurs"
+        add(SceneOperations.values(label, values, SceneSource("import", source),
             if (values.size > 1) SeriesStyle.POINTS else SeriesStyle.POINTS))
     }
     fun sample(name: String, from: Double, to: Double, count: Int, angle: AngleUnit,
@@ -60,7 +79,7 @@ internal class ComplexWorkspace(application: Application) : AndroidViewModel(app
             val function = library.findByName(name) ?: error("Fonction inconnue : $name")
             SceneOperations.sample(function, PersonalFunctionEvaluationContext(library, PreferencesCalculatorMemoryStore(app).load().values, angle,
                 domain = NumericDomain.CPLX), from, to, count, control)
-        }) { result -> result.onSuccess(::add).onFailure { error = it.message } }
+        }) { result -> result.onSuccess { add(it) }.onFailure { error = it.message } }
     }
     fun refresh(series: ComplexSeries, runner: com.example.calcstudiopro.CalculationRunner) {
         val s = series.source
@@ -76,5 +95,13 @@ internal class ComplexWorkspace(application: Application) : AndroidViewModel(app
             val old = scene.series.firstOrNull { it.id == series.id }
             if (old != null && old == series) update(scene.update(old.copy(points = fresh.points, source = fresh.source)))
         }.onFailure { error = it.message } }
+    }
+    suspend fun changedFunctions(): Set<String> {
+        val app = getApplication<Application>()
+        val library = withContext(Dispatchers.IO) { runCatching { PersonalFunctionStore(app.filesDir.resolve("personal-functions.json")).load() }.getOrNull() }
+            ?: return emptySet()
+        return scene.series.filter { s -> s.source.kind == "fonction" &&
+            library.functions.firstOrNull { it.id == s.source.functionId }?.definition != s.source.definition
+        }.map { it.id }.toSet()
     }
 }

@@ -13,7 +13,7 @@ import com.example.calcstudiopro.formatResult
 import com.example.calcstudiopro.domain.complex
 
 @Composable
-internal fun NumericListDialog(values: List<Double>, onClose: () -> Unit) {
+internal fun NumericListDialog(values: List<Double>, source: String = "Liste calculatrice", onClose: () -> Unit) {
     val transfer = com.example.calcstudiopro.complex.LocalComplexTransfer.current
     AlertDialog(
         onDismissRequest = onClose,
@@ -36,7 +36,7 @@ internal fun NumericListDialog(values: List<Double>, onClose: () -> Unit) {
             if (values.isNotEmpty()) TextButton(onClick = {
                 val list = values as? com.example.calcstudiopro.domain.NumericList
                 transfer(values.indices.map { i -> list?.scalar(i)?.complex()
-                    ?: com.example.calcstudiopro.domain.ComplexNumber(values[i], 0.0) }, "Liste")
+                    ?: com.example.calcstudiopro.domain.ComplexNumber(values[i], 0.0) }, source)
                 onClose()
             }) { Text("Vers le plan") }
             TextButton(onClick = onClose) { Text("Fermer") }

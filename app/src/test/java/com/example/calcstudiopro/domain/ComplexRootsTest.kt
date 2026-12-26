@@ -7,6 +7,18 @@ import org.junit.Test
 import kotlin.math.*
 
 class ComplexRootsTest {
+    @Test fun personalNamesKeepPriorityAndQualifiedNativeRemainsAvailable() {
+        val roots = PersonalFunction("r", "ROOTS", listOf("a", "b", "c"), "", "a+b+c")
+        val legacy = PersonalFunction("n", "NROOTS", listOf("x", "y"), "", "x+y")
+        val ctx = PersonalFunctionEvaluationContext(FunctionLibrary(listOf(roots, legacy)), emptyMap(),
+            AngleUnit.DEGREES, domain = NumericDomain.CPLX)
+        val engine = CalculatorEngine()
+        fun eval(s: String) = engine.evaluatePersonalTyped(s, ctx).scalar
+        assertEquals(6.0, eval("ROOTS(1,2,3)").number(), 0.0)
+        assertEquals(5.0, eval("NROOTS(2,3)").number(), 0.0)
+        val native = eval("CSP.NROOTS(1,4)") as ScientificValue.ListValue
+        assertEquals(4, native.values.size)
+    }
     private fun z(r: Double, i: Double = 0.0) = ComplexNumber(r, i)
     private fun solve(vararg a: ComplexNumber) = ComplexRoots.polynomial(a.toList(), CalculationControl())
     private fun near(a: ComplexNumber, b: ComplexNumber, eps: Double = 1e-7) {

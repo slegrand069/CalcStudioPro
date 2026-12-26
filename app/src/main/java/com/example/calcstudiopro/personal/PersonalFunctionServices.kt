@@ -28,7 +28,7 @@ internal class ParsedFunctionDependencies(
         val calls = engine.analyzeCalls(function.definition, function.parameters, context) ?: return null
         val native = setOf("ln", "log", "exp", "sqrt", "sin", "cos", "tan", "asin", "acos", "atan", "pow", "IF", "APPROX") + algorithmReservedNames + com.example.calcstudiopro.domain.ListPrimitives.reserved + com.example.calcstudiopro.domain.ComplexFunctions.names + com.example.calcstudiopro.domain.ComplexRoots.names
         return calls.takeIf { list -> list.all { it.name in native ||
-            it.name.startsWith("CSP.") && it.name.removePrefix("CSP.") in com.example.calcstudiopro.domain.ComplexFunctions.names ||
+            it.name.startsWith("CSP.") && it.name.removePrefix("CSP.") in (com.example.calcstudiopro.domain.ComplexFunctions.names + com.example.calcstudiopro.domain.ComplexRoots.names) ||
             library.findByName(it.name) != null } }
     }
 

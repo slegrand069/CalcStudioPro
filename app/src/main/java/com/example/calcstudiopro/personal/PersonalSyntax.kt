@@ -6,7 +6,7 @@ internal data class SyntaxSpan(val start: Int, val end: Int, val kind: SyntaxKin
 /** Tolerant lexer for editing, including unfinished calls. Never evaluates the source. */
 internal fun personalSyntaxSpans(source: String, parameters: List<String>): List<SyntaxSpan> {
     if (source.length > 100_000) return emptyList()
-    val tokens = Regex("//[^\\r\\n]*|[A-Za-z_][A-Za-z0-9_]*|(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)|\\S")
+    val tokens = Regex("//[^\\r\\n]*|[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)?|(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)|\\S")
         .findAll(source).toList()
     data class Call(val name: String, val open: Int, val separators: MutableList<Int> = mutableListOf())
     data class Binding(val name: String, val start: Int, val end: Int, val declaration: Int = -1)
@@ -56,7 +56,8 @@ internal fun personalSyntaxSpans(source: String, parameters: List<String>): List
             text.startsWith("//") -> SyntaxKind.COMMENT
             text.first().isDigit() || text.first() == '.' -> SyntaxKind.NUMBER
             text in parameters || index in declarations || (active[text] ?: 0) > 0 -> SyntaxKind.LOCAL
-            text == "ⅈ" || text in personalReservedNames || text in com.example.calcstudiopro.domain.ComplexFunctions.names -> SyntaxKind.KEYWORD
+            text == "ⅈ" || text in personalReservedNames || text.removePrefix("CSP.") in
+                (com.example.calcstudiopro.domain.ComplexFunctions.names + com.example.calcstudiopro.domain.ComplexRoots.names) -> SyntaxKind.KEYWORD
             text.first().isLetter() && tokens.getOrNull(index + 1)?.value == "(" -> SyntaxKind.CALL
             else -> null
         }

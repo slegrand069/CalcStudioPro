@@ -170,7 +170,7 @@ private fun HistoryEntryCard(
             result
         }
     }
-    if (showList) (complexList ?: structured?.numericList)?.let { NumericListDialog(it) { showList = false } }
+    if (showList) (complexList ?: structured?.numericList)?.let { NumericListDialog(it, "Liste historique · ${entry.description}") { showList = false } }
 
     Card(modifier = Modifier.fillMaxWidth().testTag("history-entry-${entry.id}")) {
         Column(modifier = Modifier.padding(start = 16.dp, top = 12.dp, end = 8.dp, bottom = 12.dp)) {
@@ -211,7 +211,7 @@ private fun HistoryEntryCard(
                 ?: structured?.numericList?.map { ComplexNumber(it, 0.0) }
                 ?: entry.reusableValue?.takeIf { entry.reusableValueType == com.example.calcstudiopro.history.domain.HistoryValueTypes.DECIMAL_DOUBLE }
                     ?.toDoubleOrNull()?.takeIf { it.isFinite() }?.let { listOf(ComplexNumber(it, 0.0)) }
-            if (!planValues.isNullOrEmpty()) TextButton(onClick = { transfer(planValues, "Historique") }) { Text("Vers le plan") }
+            if (!planValues.isNullOrEmpty()) TextButton(onClick = { transfer(planValues, "Historique · ${entry.description}") }) { Text("Vers le plan") }
             if (structured != null && (structured.inputs.isNotEmpty() || structured.results.isNotEmpty() || structured.details.isNotEmpty())) {
                 TextButton(
                     onClick = { expanded = !expanded },

@@ -347,7 +347,9 @@ class MainActivity : ComponentActivity() {
                             onSelect = { mode ->
                                 isModeSelectorVisible = false
                                 val currentRoute = navController.currentBackStackEntry?.destination?.route
-                                if (mode.route == "finance" && activeModeRoute(currentRoute) == "finance") {
+                                if (mode.route == "calculator" && currentRoute != "calculator") {
+                                    if (!navController.popBackStack("calculator", inclusive = false)) navController.navigate("calculator") { launchSingleTop = true }
+                                } else if (mode.route == "finance" && activeModeRoute(currentRoute) == "finance") {
                                     if (currentRoute != "finance") navController.popBackStack("finance", inclusive = false)
                                 } else if (mode.route != currentRoute) {
                                     navController.navigate(mode.route) {
@@ -567,7 +569,7 @@ internal fun CalculatorScreen(
     val listResult = validatedNumericList ?: (decimalEvaluation?.scalar as? ScientificValue.ListValue)?.values
     var showList by remember(expression) { mutableStateOf(false) }
     var completedListResult by remember(expression, numberBase) { mutableStateOf(false) }
-    if (showList && listResult != null) NumericListDialog(listResult) { showList = false }
+    if (showList && listResult != null) NumericListDialog(listResult, "Liste calculatrice · $expression") { showList = false }
     val previewComplex = (decimalEvaluation?.scalar as? ScientificValue.ComplexValue)?.value
     val decimalResult = decimalEvaluation?.scalar?.takeUnless { it is ScientificValue.ListValue || it is ScientificValue.ComplexValue }?.number()
     val booleanResult = (decimalEvaluation?.scalar as? ScientificValue.BooleanValue)?.value
@@ -857,7 +859,7 @@ internal fun CalculatorScreen(
             when (character) {
                 '(' -> {
                     var nameStart = index
-                    while (nameStart > 0 && (value[nameStart - 1].isLetterOrDigit() || value[nameStart - 1] == '_')) {
+                    while (nameStart > 0 && (value[nameStart - 1].isLetterOrDigit() || value[nameStart - 1] == '_' || value[nameStart - 1] == '.')) {
                         nameStart--
                     }
                     val name = value.substring(nameStart, index)
@@ -871,7 +873,7 @@ internal fun CalculatorScreen(
         }
 
         val activeFunction = frames.lastOrNull() ?: return false
-        val count = if (activeFunction.name in setOf("pow", "CPLX", "POLAR", "CSP.CPLX", "CSP.POLAR")) 2
+        val count = if (activeFunction.name?.removePrefix("CSP.") in setOf("pow", "CPLX", "POLAR", "NROOTS")) 2
             else activeFunction.name?.let { personalLibrary.findByName(it)?.parameters?.size } ?: 0
         return activeFunction.separators < count - 1 && endsWithOperand(value)
     }
@@ -1481,7 +1483,7 @@ internal fun CalculatorScreen(
                     if (numericDomain == NumericDomain.REAL) {
                         Text("Activez le domaine CPLX avec l’indicateur pour calculer en complexes.")
                     }
-                    listOf("ⅈ", "CPLX(", "POLAR(", "RE(", "IM(", "ARG(", "CONJ(", "ABS(").chunked(3).forEach { row ->
+                    listOf("ⅈ", "CPLX(", "POLAR(", "RE(", "IM(", "ARG(", "CONJ(", "ABS(", "UNITYROOTS(", "NROOTS(", "POLYROOTS(").chunked(3).forEach { row ->
                             Row { row.forEach { token ->
                                 TextButton(modifier = Modifier.testTag("calculator-complex-insert-${token.removeSuffix("(")}"), onClick = {
                                     complexPalette = false
@@ -1494,12 +1496,13 @@ internal fun CalculatorScreen(
                                         val nativeToken = if (token.endsWith("(") &&
                                             personalLibrary.findByName(token.dropLast(1)) != null) "CSP.$token" else token
                                         val guided = when (token) {
-                                            "CPLX(", "POLAR(" -> nativeToken + ",)"
+                                            "CPLX(", "POLAR(", "NROOTS(" -> nativeToken + ",)"
+                                            "POLYROOTS(" -> nativeToken + "LIST(,))"
                                             "ⅈ" -> nativeToken
                                             else -> nativeToken + ")"
                                         }
                                         expression = prefix + before + guided + after + suffix
-                                        cursor = position + before.length + nativeToken.length
+                                        cursor = position + before.length + nativeToken.length + if (token == "POLYROOTS(") 5 else 0
                                     }
                                 }) { Text(token) }
                             } }
@@ -1527,7 +1530,7 @@ internal fun CalculatorScreen(
                         Text("Argument · " + if (z.isZero) "indéfini" else angleUnit.fromRadians(z.argument()).toString() +
                             if (angleUnit == AngleUnit.DEGREES) "°" else " rad")
                         Row {
-                            TextButton(onClick = { complexDetails = false; transferToPlan(listOf(z), "Résultat") }) { Text("Plan") }
+                            TextButton(onClick = { complexDetails = false; transferToPlan(listOf(z), "Résultat calculatrice") }) { Text("Plan") }
                             TextButton(onClick = {
                                 val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                                 clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Complexe", complexCanonical(z)))
@@ -1883,7 +1886,7 @@ internal fun CalculatorScreen(
                             listResult == null && displayedBoolean == null && shownDecimalResult != null) {
                             val transfer = LocalComplexTransfer.current
                             val value = shownDecimalResult!!
-                            TextButton(onClick = { transfer(listOf(com.example.calcstudiopro.domain.ComplexNumber(value, 0.0)), "Résultat") }) {
+                            TextButton(onClick = { transfer(listOf(com.example.calcstudiopro.domain.ComplexNumber(value, 0.0)), "Résultat calculatrice") }) {
                                 Text("Vers le plan")
                             }
                         }
